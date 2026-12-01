@@ -45,7 +45,7 @@ for i,(name,country,lat,lon) in enumerate(rows):
     off,_,abbr=state(z,start)
     label=name.split('/')[-1].replace('_',' ')
     entries.append('{'+','.join([q(name),q(label),q(name),str(off),'NULL',str(lat),str(lon),q(country),q(abbr),'NULL'])+'},')
-out+=['#ifdef WC_GENERATE_CITIES',*entries,'#elif defined(WC_GENERATE_ORDER)',','.join(str(i) for i in sorted(range(len(rows)),key=lambda i:rows[i][3]))+',','#else','static const struct wc_transition wc_transitions[] = {']
+out+=['#ifdef WC_GENERATE_CITIES',*entries,'#elif defined(WC_GENERATE_ORDER)',','.join(str(i+49) for i in sorted(range(len(rows)),key=lambda i:rows[i][3]))+',','#else','static const struct wc_transition wc_transitions[] = {']
 out += ['{%d,%d,%d,%s},'%(t,o,d,q(a)) for t,o,d,a in transitions]
 out+=['};','static const struct wc_span wc_spans[] = {']+['{%d,%d},'%s for s in spans]+['};','#endif']
 Path('src/worldclock_data.inc').write_text('\n'.join(out)+'\n')
