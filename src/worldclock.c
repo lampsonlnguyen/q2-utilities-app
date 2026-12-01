@@ -69,7 +69,8 @@ const int WC_CITY_COUNT = (int)(sizeof WC_CITIES / sizeof WC_CITIES[0]);
 /* West to east: HNL, LAX, DEN, CHI, NYC, LON, PAR, BER, MOW, DXB, BOM,
  * SIN, SGN, TYO, SYD, AKL. Singapore (103.82E) sits just west of
  * Ho Chi Minh City (106.63E). */
-const int WC_MAP_ORDER[] = {16, 46, 47, 17, 4, 48, 18, 19, 20, 0, 21, 3, 22, 2, 1, 23, 24, 26, 25, 27, 28, 29, 5, 6, 30, 7, 31, 32, 8, 33, 9, 34, 36, 35, 10, 37, 38, 39, 12, 11, 40, 41, 13, 14, 42, 43, 44, 45, 15,
+/* The generated index merges the built-in and IANA zones by longitude. */
+const int WC_MAP_ORDER[] = {
 #define WC_GENERATE_ORDER
 #include "worldclock_data.inc"
 #undef WC_GENERATE_ORDER
