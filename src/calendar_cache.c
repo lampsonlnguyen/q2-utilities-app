@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+#include "calendar_cache.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+int calendar_cache_write(const char *path, const char *body)
+{
+    if (!path || !body || strlen(body)>1024u*1024u) return 0;
+    char tmp[512];
+    int n=snprintf(tmp,sizeof tmp,"%s.XXXXXX",path);
+    if(n<0 || n>=(int)sizeof tmp) return 0;
+    int fd=mkstemp(tmp);
+    if(fd<0) return 0;
+    FILE *f=fdopen(fd,"w");
+    if(!f) { close(fd); unlink(tmp); return 0; }
+    size_t len=strlen(body);
+    int ok=fwrite(body,1,len,f)==len;
+    if(fflush(f) || fsync(fd)) ok=0;
+    if(fclose(f)) ok=0;
+    if(ok && rename(tmp,path)==0) return 1;
+    unlink(tmp);
+    return 0;
+}
+
+char *calendar_cache_read(const char *path)
+{
+    FILE *f=fopen(path,"rb");
+    if(!f) return NULL;
+    char *body=NULL;
+    if(fseek(f,0,SEEK_END)==0) {
+        long n=ftell(f);
+        if(n>=0 && n<=1024*1024 && fseek(f,0,SEEK_SET)==0) {
+            body=malloc((size_t)n+1);
+            if(body) {
+                if(fread(body,1,(size_t)n,f)!=(size_t)n) { free(body); body=NULL; }
+                else body[n]=0;
+            }
+        }
+    }
+    fclose(f);
+    return body;
+}
