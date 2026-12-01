@@ -3,6 +3,8 @@
 #include "calendar_http.h"
 #include "calendar_cache.h"
 #include "calendar_vault.h"
+#include "calendar_pair.h"
+#include <unistd.h>
 #include <pthread.h>
 #include <curl/curl.h>
 #include <stdlib.h>
@@ -11,20 +13,35 @@
 static pthread_t thread;
 static pthread_mutex_t mutex=PTHREAD_MUTEX_INITIALIZER;
 static int active;
+static enum calendar_operation operation;
+static char pairing_url[512];
 static enum calendar_sync_result result;
 static char base_url[512], credential[128], cache_path[480];
 
 static void *worker(void *unused)
 {
     (void)unused;
+    enum calendar_sync_result next=CAL_SYNC_ERROR;
+    if(operation==CAL_OP_PAIR) {
+        if(calendar_pair_begin(base_url,pairing_url,sizeof pairing_url)==1) next=CAL_SYNC_PENDING;
+    } else if(operation==CAL_OP_STATUS) {
+        int status=calendar_pair_status(base_url);
+        if(status==2) next=CAL_SYNC_CONNECTED;
+        else if(status==1) next=CAL_SYNC_PENDING;
+        else if(status==0 || status==3) next=CAL_SYNC_AUTH;
+    } else if(operation==CAL_OP_DISCONNECT) {
+        if(calendar_pair_disconnect(base_url)==1) {
+            if(unlink(cache_path)==0 || access(cache_path,F_OK)!=0) next=CAL_SYNC_AUTH;
+        }
+    } else {
     char *body=NULL;
     int saved=calendar_vault_get(credential,sizeof credential);
     int status=saved==1 ? calendar_request(base_url,"/events",credential,0,&body) : 0;
-    enum calendar_sync_result next=CAL_SYNC_ERROR;
     if(saved==0 || status==401 || status==403) next=CAL_SYNC_AUTH;
     else if(status==200 && body && !strncmp(body,"{\"events\":[",11) &&
             calendar_cache_write(cache_path,body)) next=CAL_SYNC_OK;
     free(body);
+    }
     pthread_mutex_lock(&mutex);
     result=next;
     pthread_mutex_unlock(&mutex);
@@ -45,13 +62,15 @@ enum calendar_sync_result calendar_sync_poll(void)
     return current;
 }
 
-int calendar_sync_start(const char *base, const char *cache)
+int calendar_operation_start(enum calendar_operation op,const char *base, const char *cache)
 {
     calendar_sync_poll();
     if(active || !base || !cache ||
        strlen(base)>=sizeof base_url ||
        strlen(cache)>=sizeof cache_path) return 0;
     if(curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK) return 0;
+    operation=op;
+    if(op==CAL_OP_PAIR) pairing_url[0]=0;
     strcpy(base_url,base);
     memset(credential,0,sizeof credential);
     strcpy(cache_path,cache);
@@ -74,4 +93,13 @@ void calendar_sync_stop(void)
         memset(credential,0,sizeof credential);
         curl_global_cleanup();
     }
+}
+
+int calendar_sync_start(const char *base,const char *cache)
+{
+    return calendar_operation_start(CAL_OP_SYNC,base,cache);
+}
+const char *calendar_pairing_url(void)
+{
+    return calendar_sync_poll()==CAL_SYNC_PENDING ? pairing_url : "";
 }
