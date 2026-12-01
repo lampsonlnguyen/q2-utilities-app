@@ -10,6 +10,8 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 #include "extra_tools.h"
+#include "metronome_audio.h"
+#include <pthread.h>
 
 static snd_pcm_t *pcm;
 static int jack;
@@ -100,4 +102,86 @@ void metro_audio_close(void)
     snd_pcm_close(pcm);
     pcm = NULL;
     if (jack) dac_set(0xc0044d1fu, 1);
+}
+
+static pthread_t worker;
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static bool alive, started;
+static MetronomeState settings;
+
+static void *render_worker(void *unused)
+{
+    (void)unused;
+    int16_t clicks[2][METRO_CLICK_FRAMES * 2], buffer[256 * 2];
+    metro_click_pcm(clicks[0], false);
+    metro_click_pcm(clicks[1], true);
+    unsigned phase = 0, beat = 0, pos = METRO_CLICK_FRAMES, accent = 0;
+    MetronomeState previous = {0};
+    for (;;) {
+        pthread_mutex_lock(&lock);
+        bool run = alive;
+        MetronomeState m = settings;
+        pthread_mutex_unlock(&lock);
+        if (!run) break;
+        if (m.running && (!previous.running || m.start_ms != previous.start_ms ||
+                          m.bpm != previous.bpm || m.beats_per_bar != previous.beats_per_bar)) {
+            phase = 0;
+            beat = 0;
+            pos = 0;
+            accent = 1;
+        }
+        previous = m;
+        for (unsigned i = 0; i < 256; ++i) {
+            int16_t sample = 0;
+            if (m.running && m.bpm >= 30 && m.bpm <= 300 && m.beats_per_bar > 0) {
+                if (pos < METRO_CLICK_FRAMES) {
+                    if (!m.muted) sample = clicks[accent][2 * pos];
+                    ++pos;
+                }
+                phase += (unsigned)m.bpm;
+                if (phase >= 48000u * 60u) {
+                    phase -= 48000u * 60u;
+                    beat = (beat + 1) % (unsigned)m.beats_per_bar;
+                    accent = beat == 0;
+                    pos = 0;
+                }
+            }
+            buffer[2*i] = buffer[2*i+1] = sample;
+        }
+        if (!metro_audio_write(buffer, 256)) break;
+    }
+    return NULL;
+}
+
+int metro_worker_start(const char *device, const char *volume)
+{
+    if (started || !metro_audio_open(device, volume)) return 0;
+    memset(&settings, 0, sizeof settings);
+    alive = true;
+    if (pthread_create(&worker, NULL, render_worker, NULL)) {
+        alive = false;
+        metro_audio_close();
+        return 0;
+    }
+    started = true;
+    return 1;
+}
+
+void metro_worker_update(const MetronomeState *state)
+{
+    if (!started) return;
+    pthread_mutex_lock(&lock);
+    settings = *state;
+    pthread_mutex_unlock(&lock);
+}
+
+void metro_worker_stop(void)
+{
+    if (!started) return;
+    pthread_mutex_lock(&lock);
+    alive = false;
+    pthread_mutex_unlock(&lock);
+    pthread_join(worker, NULL);
+    metro_audio_close();
+    started = false;
 }
