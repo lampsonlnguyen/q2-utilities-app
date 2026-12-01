@@ -220,11 +220,62 @@ static void screen(struct app *app, enum screen next)
         app->wc_top = 0;
 }
 
+static void wc_load(struct app *app)
+{
+    char path[512], code[16];
+    if (snprintf(path, sizeof path, "%s.clocks", app->task_path) >= (int)sizeof path) return;
+    FILE *file = fopen(path, "r");
+    if (!file) return;
+    while (app->wc_count < 64 && fscanf(file, "%15s", code) == 1) {
+        for (int i = 0; i < WC_CITY_COUNT; ++i) {
+            if (strcmp(code, WC_CITIES[i].code)) continue;
+            bool duplicate = false;
+            for (int j = 0; j < app->wc_count; ++j)
+                if (app->wc_saved[j] == i) duplicate = true;
+            if (!duplicate) app->wc_saved[app->wc_count++] = i;
+        }
+    }
+    fclose(file);
+}
+
+static bool wc_save(struct app *app)
+{
+    char path[512], temp[520];
+    if (snprintf(path, sizeof path, "%s.clocks", app->task_path) >= (int)sizeof path) return false;
+    snprintf(temp, sizeof temp, "%s.XXXXXX", path);
+    int fd = mkstemp(temp);
+    if (fd < 0) return false;
+    FILE *file = fdopen(fd, "w");
+    if (!file) { close(fd); unlink(temp); return false; }
+    bool ok = true;
+    for (int i = 0; i < app->wc_count; ++i)
+        if (fprintf(file, "%s\n", WC_CITIES[app->wc_saved[i]].code) < 0) ok = false;
+    if (fflush(file) || fsync(fd)) ok = false;
+    if (fclose(file)) ok = false;
+    if (ok && rename(temp, path) == 0) return true;
+    unlink(temp);
+    return false;
+}
+
+static void wc_add(struct app *app)
+{
+    int city = WC_MAP_ORDER[app->wc_map], row = 0;
+    while (row < app->wc_count && app->wc_saved[row] != city) ++row;
+    if (row == app->wc_count && app->wc_count < 64) {
+        app->wc_saved[app->wc_count++] = city;
+        app->wc_save_failed = !wc_save(app);
+    }
+    screen(app, WORLD_CLOCK);
+    app->focus = row;
+    app->wc_top = row >= WC_ROWS ? row - WC_ROWS + 1 : 0;
+}
+
 void app_init(struct app *app, const char *task_path)
 {
     *app = (struct app){ .task_path = task_path, .touch_button = -1, .number = "0",
                          .wheel_units = WHEEL_DEFAULT };
     extra_init(&app->extra, task_path);
+    wc_load(app);
     FILE *file = fopen(task_path, "r");
     if (!file) {
         app->load_failed = errno != ENOENT;
@@ -508,11 +559,11 @@ static void make_layout(const struct app *app, struct layout *layout)
         /* 52 px detail rows (GNOME Clocks-style two-line rows): five
          * visible at a time, the list scrolls under the focus. The
          * 34 px strip below the rows opens the world map picker. */
-        for (int i = 0; i < WC_ROWS && app->wc_top + i < WC_CITY_COUNT; ++i)
+        for (int i = 0; i < WC_ROWS && app->wc_top + i < app->wc_count; ++i)
             button(layout, 0, 26 + i * WC_ROW_H, WIDTH, WC_ROW_H,
                    app->wc_top + i, "");
         button(layout, 0, 26 + WC_ROWS * WC_ROW_H, WIDTH,
-               HEIGHT - 26 - WC_ROWS * WC_ROW_H, WC_CITY_COUNT, "World map");
+               HEIGHT - 26 - WC_ROWS * WC_ROW_H, app->wc_count, "Add time zone");
         break;
     }
     case WC_DETAIL:
@@ -722,7 +773,7 @@ static void activate(struct app *app, int code, int64_t now, const struct tm *to
             set_today(app, today);
         break;
     case WORLD_CLOCK:
-        if (code == WC_CITY_COUNT) {
+        if (code == app->wc_count) {
             /* The footer button: open the map on the city the list was
              * on (wc_selected tracks the focused city; LAX at first). */
             int pos = wc_map_position(&WC_CITIES[app->wc_selected]);
@@ -731,7 +782,7 @@ static void activate(struct app *app, int code, int64_t now, const struct tm *to
             break;
         }
         /* code is the city index: open its detail view. */
-        app->wc_selected = code;
+        app->wc_selected = app->wc_saved[code];
         screen(app, WC_DETAIL);
         break;
     case WC_DETAIL:
@@ -797,14 +848,14 @@ static void wheel_move(struct app *app, int travel, int64_t now)
     bool world_clock = app->screen == WORLD_CLOCK;
     struct layout layout;
     make_layout(app, &layout);
-    int count = world_clock ? WC_CITY_COUNT + 1 : layout.count;
+    int count = world_clock ? app->wc_count + 1 : layout.count;
     if (!count)
         return;
     int next = app->focus - step;
     app->focus = next < 0 ? 0 : next >= count ? count - 1 : next;
     if (world_clock) {
-        if (app->focus < WC_CITY_COUNT)
-            app->wc_selected = app->focus;
+        if (app->focus < app->wc_count)
+            app->wc_selected = app->wc_saved[app->focus];
         if (app->focus < app->wc_top)
             app->wc_top = app->focus;
         if (app->focus >= app->wc_top + WC_ROWS)
@@ -832,8 +883,8 @@ static void world_clock_input(struct app *app, const char *message, int64_t now)
             app->touch_button = -1;
             if (pressed) {
                 app->focus = layout.items[index].code;
-                if (app->focus < WC_CITY_COUNT)
-                    app->wc_selected = app->focus;
+                if (app->focus < app->wc_count)
+                    app->wc_selected = app->wc_saved[app->focus];
                 activate(app, app->focus, now, NULL);
             }
         }
@@ -894,21 +945,15 @@ static void world_clock_map_input(struct app *app, const char *message)
         else if (region == 1)
             app->wc_map = wc_map_position(wc_nearest_longitude(map_lon(a)));
         else {
-            app->wc_selected = WC_MAP_ORDER[app->wc_map];
-            screen(app, WC_DETAIL);
+            wc_add(app);
         }
     } else if (sscanf(message, "k %c %d", &phase, &a) == 2 && phase == 'u') {
         if (a == CENTRE_KEY || a == RETURN_KEY)
             app->wheel = 0;
         if (a == CENTRE_KEY) {
-            app->wc_selected = WC_MAP_ORDER[app->wc_map];
-            screen(app, WC_DETAIL);
+            wc_add(app);
         } else if (a == RETURN_KEY) {
-            int city = WC_MAP_ORDER[app->wc_map];
             screen(app, WORLD_CLOCK);
-            app->focus = city;
-            app->wc_selected = city;
-            app->wc_top = city >= WC_ROWS ? city - WC_ROWS + 1 : 0;
         }
     }
 }
@@ -1129,10 +1174,9 @@ void app_input(struct app *app, const char *message, int64_t now, const struct t
             else if (app->screen == WC_DETAIL) {
                 /* Back to the list, focused on the city just viewed. */
                 screen(app, WORLD_CLOCK);
-                app->focus = app->wc_selected;
-                app->wc_top = app->wc_selected >= WC_ROWS
-                                  ? app->wc_selected - WC_ROWS + 1
-                                  : 0;
+                for (int i = 0; i < app->wc_count; ++i)
+                    if (app->wc_saved[i] == app->wc_selected) app->focus = i;
+                app->wc_top = app->focus >= WC_ROWS ? app->focus - WC_ROWS + 1 : 0;
             } else if (app->screen == EDIT_TASK || app->screen == TASK_ACTIONS)
                 screen(app, TODO);
             else if (app->screen == POMODORO || app->screen == METRONOME ||
@@ -1453,7 +1497,7 @@ static void draw_world_clock_row(struct app *app, uint32_t *pixels, unsigned str
                                  const struct button *item, int64_t utc,
                                  const struct tm *today)
 {
-    const struct wc_city *city = &WC_CITIES[item->code];
+    const struct wc_city *city = &WC_CITIES[app->wc_saved[item->code]];
     bool selected = item->code == app->focus;
     paint_list_row(pixels, stride, item, selected);
     int year, month, mday, hour, min, sec, wday;
@@ -1907,7 +1951,7 @@ static void draw_world_clock_map(struct app *app, uint32_t *pixels, unsigned str
     }
     snprintf(line, sizeof line, "%s %d %s, %s", wd[wday], mday, mo[month - 1], difftext);
     draw_text_fitted(pixels, stride, 18, WC_MAP_INFO_Y + 44, WIDTH - 36, line, MUTED);
-    centered(pixels, stride, 0, WC_MAP_HINT_Y, WIDTH, "Wheel moves pin, Centre opens", MUTED);
+    centered(pixels, stride, 0, WC_MAP_HINT_Y, WIDTH, "Wheel moves pin, Centre adds", MUTED);
 }
 
 static void draw_world_clock_detail(struct app *app, uint32_t *pixels, unsigned stride,
@@ -2601,9 +2645,10 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
         for (int i = 0; i < layout.count; ++i) {
             if (layout.items[i].code == WC_CITY_COUNT) {
                 /* The World map footer button below the rows. */
-                bool selected = app->focus == WC_CITY_COUNT;
+                bool selected = app->focus == app->wc_count;
                 paint_list_row(pixels, stride, &layout.items[i], selected);
-                char label[] = "World map";
+                char label[32];
+                snprintf(label, sizeof label, "%s", app->wc_save_failed ? "Save failed / Add" : "+ Add time zone");
                 if (SCHEME.caps_rows)
                     upper(label);
                 int y = layout.items[i].y + (layout.items[i].h - F20_H) / 2;
