@@ -1,4 +1,6 @@
 name=Utilities
 row=library
-stop=0
+stop=1
 wifi=0
+
+audio=1
