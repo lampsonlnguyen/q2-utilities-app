@@ -49,6 +49,14 @@ int main(void) {
     extra_action(&s,TOOL_METRONOME,6,3500,&leap);
     assert(s.metro.bpm==120);
     extra_action(&s,TOOL_METRONOME,0,3600,&leap);
+    assert(metro_beat_index(&s.metro,3600)==0);
+    assert(metro_beat_index(&s.metro,4099)==0);
+    assert(metro_beat_index(&s.metro,4100)==1);
+    assert(metro_beat_index(&s.metro,6600)==6);
+    extra_action(&s,TOOL_METRONOME,7,4100,&leap);
+    assert(s.metro.muted);
+    extra_action(&s,TOOL_METRONOME,7,4100,&leap);
+    assert(!s.metro.muted);
     show(&s,TOOL_METRONOME,4100,&leap,a,b,c);
     assert(strstr(a,"BPM") && strstr(b,"ACTIVE"));
 
