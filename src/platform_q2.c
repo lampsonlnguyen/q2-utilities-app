@@ -80,6 +80,48 @@ static void load_config(struct app *app, int hour)
     app_wheel_config(app, config);
 }
 
+/* Stream the cache rather than retaining the entire event list in RAM. */
+static void calendar_load_view(struct app *app,const char *path)
+{
+    memset(app->calendar_counts,0,sizeof app->calendar_counts);
+    memset(app->calendar_agenda,0,sizeof app->calendar_agenda);
+    app->calendar_agenda_count=0;
+    FILE *file=fopen(path,"r");
+    if(!file) return;
+    char line[1024];
+    if(!fgets(line,sizeof line,file) || strcmp(line,"Q2CAL/1\n")) {
+        fclose(file);
+        return;
+    }
+    int month_key=app->year*10000+(app->month+1)*100;
+    unsigned skip=(unsigned)app->calendar_page*6;
+    while(fgets(line,sizeof line,file)) {
+        if(!strchr(line,'\n')) {
+            int ch;
+            while((ch=fgetc(file))!=EOF && ch!='\n') {}
+            continue;
+        }
+        int y,m,d,ey,em,ed,offset=0;
+        if(sscanf(line,"%4d-%2d-%2d\t%4d-%2d-%2d\t%n",&y,&m,&d,&ey,&em,&ed,&offset)!=6 || !offset) continue;
+        if(y<1900 || y>9999 || ey<1900 || ey>9999 || m<1 || m>12 || em<1 || em>12 || d<1 || d>31 || ed<1 || ed>31) continue;
+        int first=y*10000+m*100+d,last=ey*10000+em*100+ed;
+        if(last<first) continue;
+        char *label=line+offset,*title=strchr(label,'\t');
+        if(!title) continue;
+        *title++=0;
+        title[strcspn(title,"\r\n")]=0;
+        for(int day=1;day<=31;++day)
+            if(first<=month_key+day && last>=month_key+day) ++app->calendar_counts[day];
+        int key=month_key+app->calendar_day;
+        if(app->calendar_day>0 && first<=key && last>=key) {
+            unsigned index=app->calendar_agenda_count++;
+            if(index>=skip && index-skip<6)
+                snprintf(app->calendar_agenda[index-skip],sizeof app->calendar_agenda[0],"%.16s  %.138s",label,title);
+        }
+    }
+    fclose(file);
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "--menu"))
@@ -150,6 +192,7 @@ int main(int argc, char **argv)
         if(fgets(calendar_base,sizeof calendar_base,calendar_config)) calendar_base[strcspn(calendar_base,"\r\n")]=0;
         fclose(calendar_config);
     }
+    int view_year=-1,view_month=-1,view_day=-1,view_page=-1,view_status=-99;
     int64_t next_sync=0;
     app.calendar_auto=true;
     int theme_hour = -1;
@@ -165,7 +208,11 @@ int main(int argc, char **argv)
             load_config(&app, theme_hour);
         }
         int64_t now = monotonic_ms();
-        if(app.screen==CALENDAR || app.screen==CAL_SETTINGS) {
+        if(app.screen==CALENDAR || app.screen==CAL_SETTINGS || app.screen==CAL_AGENDA) {
+            if(view_year!=app.year || view_month!=app.month || view_day!=app.calendar_day || view_page!=app.calendar_page || view_status!=app.calendar_status) {
+                calendar_load_view(&app,calendar_cache);
+                view_year=app.year; view_month=app.month; view_day=app.calendar_day; view_page=app.calendar_page; view_status=app.calendar_status;
+            }
             int previous=app.calendar_status;
             int status=calendar_sync_poll();
             if(status!=CAL_SYNC_IDLE) app.calendar_status=status;
