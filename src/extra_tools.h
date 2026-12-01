@@ -76,6 +76,9 @@ void extra_tick(ExtraTools *tools, int64_t now);
  * crosses the centre (phase 0 and 0.5). */
 #define METRO_PENDULUM_MAX_DEG 24.0
 /* Zero-based beat index, or -1 when stopped. */
+/* Generate a 20 ms decaying stereo PCM click at 48 kHz. */
+#define METRO_CLICK_FRAMES 960
+void metro_click_pcm(int16_t *stereo, bool accent);
 int64_t metro_beat_index(const MetronomeState *m, int64_t now);
 double metro_pendulum_angle_deg(int bpm, int64_t elapsed_ms);
 double metro_weight_dist(int bpm); /* pivot -> weight, px (40..115) */
