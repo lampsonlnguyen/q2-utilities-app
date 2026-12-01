@@ -4,6 +4,9 @@
  */
 #include "app.h"
 #include "browse.h"
+#ifdef METRO_AUDIO
+#include "metronome_audio.h"
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -19,7 +22,11 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#ifdef METRO_AUDIO
+#define INPUT_SOCKET "/tmp/q2-metronome.input.sock"
+#else
 #define INPUT_SOCKET "/tmp/q2-utilities-app.input.sock"
+#endif
 #define ERROR_FILE "/mnt/mmc/.utilities-app/launch-error.txt"
 #define TASK_FILE "/mnt/mmc/.utilities-app/tasks.tsv"
 
@@ -80,6 +87,9 @@ int main(int argc, char **argv)
     if (argc > 1 && !strcmp(argv[1], "--menu"))
         return menu_serve();
     const char *uri = getenv("Q2_URI");
+#ifdef METRO_AUDIO
+    uri = "metronome";
+#endif
     enum screen selected = HOME;
     if (uri && !menu_screen(uri, &selected))
         return 1;
@@ -134,6 +144,9 @@ int main(int argc, char **argv)
         }
     }
 
+    #ifdef METRO_AUDIO
+    metro_worker_start(argc > 1 ? argv[1] : "plughw:0,0", argc > 2 ? argv[2] : "h");
+    #endif
     int theme_hour = -1;
     error = "Q2 Pod input socket stopped responding";
     while (!stopping && !app.quit) {
@@ -147,6 +160,9 @@ int main(int argc, char **argv)
             load_config(&app, theme_hour);
         }
         int64_t now = monotonic_ms();
+#ifdef METRO_AUDIO
+        metro_worker_update(&app.extra.metro);
+#endif
         if (can_pan) {
             unsigned back = visible ? 0 : WIDTH;
             app_draw(&app, memory + back * stride, stride, now, date, &today);
@@ -199,6 +215,9 @@ int main(int argc, char **argv)
             }
         }
     }
+#ifdef METRO_AUDIO
+    metro_worker_stop();
+#endif
     result = (stopping || app.quit) ? 0 : 1;
     if (visible != front) {
         var.yoffset = front;
