@@ -49,6 +49,16 @@ int main(void) {
     extra_action(&s,TOOL_METRONOME,6,3500,&leap);
     assert(s.metro.bpm==120);
     extra_action(&s,TOOL_METRONOME,0,3600,&leap);
+    int16_t regular[METRO_CLICK_FRAMES * 2], accent[METRO_CLICK_FRAMES * 2];
+    metro_click_pcm(regular,false);
+    metro_click_pcm(accent,true);
+    assert(regular[0]==0 && accent[0]==0);
+    assert(memcmp(regular,accent,sizeof regular)!=0);
+    for(unsigned i=0;i<METRO_CLICK_FRAMES;i++) {
+        assert(regular[2*i]==regular[2*i+1]);
+        assert(accent[2*i]==accent[2*i+1]);
+    }
+    assert(abs(regular[METRO_CLICK_FRAMES*2-1])<20);
     assert(metro_beat_index(&s.metro,3600)==0);
     assert(metro_beat_index(&s.metro,4099)==0);
     assert(metro_beat_index(&s.metro,4100)==1);
