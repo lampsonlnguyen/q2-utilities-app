@@ -165,17 +165,8 @@ int main(int argc, char **argv)
             timeout = left <= 0 ? 1 : (int)((left - 1) % 1000 + 1);
         }
         if (app.screen == METRONOME && app.extra.metro.running) {
-            /* Redraw on beat boundaries rather than refreshing the entire
-             * LCD 20-30 times/s. The rational BPM math prevents long-term
-             * drift at tempos which do not divide 60,000 evenly. */
-            int64_t elapsed = now - app.extra.metro.start_ms;
-            if (elapsed >= 0) {
-                int bpm = app.extra.metro.bpm;
-                int64_t beat = elapsed * bpm / 60000;
-                int64_t next = ((beat + 1) * 60000 + bpm - 1) / bpm - elapsed;
-                timeout = (int)(next < 1 ? 1 : next > 1000 ? 1000 : next);
-            } else
-                timeout = 10;
+            /* Animate at 25 FPS; the pendulum phase uses monotonic time. */
+            timeout = 40;
         }
         struct pollfd poll_input = {.fd = sock, .events = POLLIN};
         int events = poll(&poll_input, 1, timeout);
