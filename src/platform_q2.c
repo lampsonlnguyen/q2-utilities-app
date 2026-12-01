@@ -151,6 +151,7 @@ int main(int argc, char **argv)
         fclose(calendar_config);
     }
     int64_t next_sync=0;
+    app.calendar_auto=true;
     int theme_hour = -1;
     error = "Q2 Pod input socket stopped responding";
     while (!stopping && !app.quit) {
@@ -176,8 +177,14 @@ int main(int argc, char **argv)
                 app.calendar_request=0;
                 enum calendar_operation op=request==1?CAL_OP_PAIR:request==2?CAL_OP_STATUS:request==3?CAL_OP_SYNC:CAL_OP_DISCONNECT;
                 app.calendar_status=calendar_base[0] && calendar_operation_start(op,calendar_base,calendar_cache)?CAL_SYNC_BUSY:CAL_SYNC_ERROR;
+                next_sync=now+(request==1?5000:900000);
+            } else if(status==CAL_SYNC_PENDING && calendar_base[0] && now>=next_sync) {
+                calendar_operation_start(CAL_OP_STATUS,calendar_base,calendar_cache);
+                next_sync=now+5000;
+            } else if(status==CAL_SYNC_CONNECTED && calendar_base[0]) {
+                calendar_sync_start(calendar_base,calendar_cache);
                 next_sync=now+900000;
-            } else if(status!=CAL_SYNC_BUSY && app.calendar_auto && calendar_base[0] && now>=next_sync) {
+            } else if(status!=CAL_SYNC_BUSY && status!=CAL_SYNC_AUTH && app.calendar_auto && calendar_base[0] && now>=next_sync) {
                 calendar_sync_start(calendar_base,calendar_cache);
                 next_sync=now+900000;
             }
