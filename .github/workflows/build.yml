@@ -35,12 +35,9 @@ jobs:
         run: |
           make check
           make
-          make metronome
       - name: Verify install package
         run: |
-          unzip -t dist/metronome.zip
-          unzip -p dist/metronome.zip .metronome/q2app | grep -Fx 'audio=1'
-          file dist/.metronome/q2-metronome | grep -E 'ELF 32-bit LSB.*MIPS'
+          unzip -p dist/.utilities-app.zip .utilities-app/q2app | grep -Fx 'audio=1'
           unzip -t dist/.utilities-app.zip
           unzip -p dist/.utilities-app.zip .utilities-app/q2app | grep -Fx 'name=Utilities'
           unzip -p dist/.utilities-app.zip .utilities-app/q2app | grep -Fx 'row=library'
@@ -57,9 +54,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: q2-utilities-app-card-app
-          path: |
-            dist/.utilities-app.zip
-            dist/metronome.zip
+          path: dist/.utilities-app.zip
           include-hidden-files: true
           if-no-files-found: error
 
@@ -117,12 +112,12 @@ jobs:
         run: |
           install -m 0644 dist/.utilities-app.zip "dist/q2-utilities-app-$RELEASE_TAG.zip"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" dist/metronome.zip --clobber
+            gh release upload "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" --clobber
           elif [[ -f "docs/releases/$RELEASE_TAG.md" ]]; then
-            gh release create "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" dist/metronome.zip \
+            gh release create "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" \
               --verify-tag --title "Utilities $RELEASE_TAG" \
               --notes-file "docs/releases/$RELEASE_TAG.md"
           else
-            gh release create "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" dist/metronome.zip \
+            gh release create "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" \
               --verify-tag --generate-notes --title "Utilities $RELEASE_TAG"
           fi
