@@ -584,10 +584,8 @@ static void make_layout(const struct app *app, struct layout *layout)
         break;
     case CAL_SETTINGS:
         button(layout,0,62,WIDTH,34,1,"Connect Google Calendar");
-        button(layout,0,96,WIDTH,34,2,"Check authorization");
-        button(layout,0,130,WIDTH,34,3,"Sync Now");
-        button(layout,0,164,WIDTH,34,4,app->calendar_auto?"Auto Sync: On":"Auto Sync: Off");
-        button(layout,0,198,WIDTH,34,5,"Disconnect");
+        button(layout,0,96,WIDTH,34,3,"Sync Now");
+        button(layout,0,130,WIDTH,34,5,"Disconnect");
         break;
     case TODO: {
         int start = app->task_page * TASKS_PER_PAGE;
