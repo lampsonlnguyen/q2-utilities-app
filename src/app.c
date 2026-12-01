@@ -1723,7 +1723,7 @@ enum {
     METRO_PIVOT_Y = 192, METRO_ROD_LEN = 122,
     METRO_FACE_TOP_Y = 60, METRO_FACE_TOP_HALF = 26,
     METRO_FACE_BOT_Y = 174, METRO_FACE_BOT_HALF = 50,
-    METRO_GOLD = 0xd9a821, METRO_GOLD_BRIGHT = 0xe8b93a, METRO_FACE_BLUE = 0x2a6ad8,
+    METRO_GOLD = 0xd9a821, METRO_GOLD_BRIGHT = 0xe8b93a, METRO_FACE_IVORY = 0xf4e5c5,
 };
 
 static void draw_metronome(struct app *app, uint32_t *pixels, unsigned stride,
@@ -1736,13 +1736,13 @@ static void draw_metronome(struct app *app, uint32_t *pixels, unsigned stride,
               METRO_CX + METRO_TOP_HALF, METRO_TOP_Y,
               METRO_CX + METRO_BOT_HALF, METRO_BOT_Y,
               METRO_CX - METRO_BOT_HALF, METRO_BOT_Y,
-              blend(BG, INK, 24));
+              0x87452d);
     fill_quad(pixels, stride,
               METRO_CX - METRO_FACE_TOP_HALF, METRO_FACE_TOP_Y,
               METRO_CX + METRO_FACE_TOP_HALF, METRO_FACE_TOP_Y,
               METRO_CX + METRO_FACE_BOT_HALF, METRO_FACE_BOT_Y,
               METRO_CX - METRO_FACE_BOT_HALF, METRO_FACE_BOT_Y,
-              blend(BG, METRO_FACE_BLUE, 170));
+              METRO_FACE_IVORY);
     /* Tempo scale: ticks at the face edges for 40..208 BPM. */
     static const int marks[] = {40, 60, 80, 100, 120, 140, 160, 180, 208};
     for (unsigned i = 0; i < sizeof marks / sizeof marks[0]; ++i) {
@@ -1787,7 +1787,7 @@ static void draw_metronome(struct app *app, uint32_t *pixels, unsigned stride,
     metro_rod_dir(angle, &sx, &cy);
     int tip_x = METRO_CX + (int)(METRO_ROD_LEN * sx);
     int tip_y = METRO_PIVOT_Y - (int)(METRO_ROD_LEN * cy);
-    rod(pixels, stride, METRO_CX, METRO_PIVOT_Y, tip_x, tip_y, METRO_GOLD);
+    rod(pixels, stride, METRO_CX, METRO_PIVOT_Y, tip_x, tip_y, 0xb9bec4);
     disc(pixels, stride, tip_x, tip_y, 3, METRO_GOLD);
     double dist = metro_weight_dist(m->bpm);
     double wx = METRO_CX + dist * sx, wy = METRO_PIVOT_Y - dist * cy;
