@@ -13,7 +13,7 @@ SECRET = os.environ["GOOGLE_CLIENT_SECRET"]
 BASE = os.environ["PUBLIC_BASE_URL"].rstrip("/")
 if not BASE.startswith("https://"):
     raise RuntimeError("PUBLIC_BASE_URL must use HTTPS")
-SCOPES = "https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly"
+SCOPES = "https://www.googleapis.com/auth/calendar.events.readonly"
 pairs = {}
 sessions = {}
 lock = threading.Lock()
