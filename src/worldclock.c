@@ -60,14 +60,45 @@ const struct wc_city WC_CITIES[] = {
     {"Z30", "UTC+12:45", "Etc/fixed", 765, NULL, -44, -176, "Fixed UTC offset", "UTC", NULL},
     {"Z31", "Apia", "Etc/fixed", 780, NULL, -13.8, -171.8, "Fixed UTC offset", "UTC", NULL},
     {"Z32", "Kiritimati", "Etc/fixed", 840, NULL, 1.9, -157.4, "Fixed UTC offset", "UTC", NULL},
+#define WC_GENERATE_CITIES
+#include "worldclock_data.inc"
+#undef WC_GENERATE_CITIES
 };
 const int WC_CITY_COUNT = (int)(sizeof WC_CITIES / sizeof WC_CITIES[0]);
 
 /* West to east: HNL, LAX, DEN, CHI, NYC, LON, PAR, BER, MOW, DXB, BOM,
  * SIN, SGN, TYO, SYD, AKL. Singapore (103.82E) sits just west of
  * Ho Chi Minh City (106.63E). */
-const int WC_MAP_ORDER[] = {16, 46, 47, 17, 4, 48, 18, 19, 20, 0, 21, 3, 22, 2, 1, 23, 24, 26, 25, 27, 28, 29, 5, 6, 30, 7, 31, 32, 8, 33, 9, 34, 36, 35, 10, 37, 38, 39, 12, 11, 40, 41, 13, 14, 42, 43, 44, 45, 15};
+const int WC_MAP_ORDER[] = {16, 46, 47, 17, 4, 48, 18, 19, 20, 0, 21, 3, 22, 2, 1, 23, 24, 26, 25, 27, 28, 29, 5, 6, 30, 7, 31, 32, 8, 33, 9, 34, 36, 35, 10, 37, 38, 39, 12, 11, 40, 41, 13, 14, 42, 43, 44, 45, 15,
+#define WC_GENERATE_ORDER
+#include "worldclock_data.inc"
+#undef WC_GENERATE_ORDER
+};
 const int WC_MAP_COUNT = (int)(sizeof WC_MAP_ORDER / sizeof WC_MAP_ORDER[0]);
+
+struct wc_transition { int64_t utc; int offset; bool dst; const char *abbr; };
+struct wc_span { int first, count; };
+#include "worldclock_data.inc"
+
+static const struct wc_transition *regional(const struct wc_city *city, int64_t utc)
+{
+    int i = (int)(city - WC_CITIES) - 49;
+    if (i < 0 || i >= (int)(sizeof wc_spans / sizeof wc_spans[0])) return NULL;
+    struct wc_span s = wc_spans[i];
+    int lo = s.first, hi = lo + s.count;
+    while (hi - lo > 1) {
+        int mid = lo + (hi - lo) / 2;
+        if (wc_transitions[mid].utc <= utc) lo = mid;
+        else hi = mid;
+    }
+    return &wc_transitions[lo];
+}
+
+const char *wc_abbreviation(const struct wc_city *city, int64_t utc)
+{
+    const struct wc_transition *t = regional(city, utc);
+    return t ? t->abbr : wc_is_dst(city, utc) && city->abbr_dst ? city->abbr_dst : city->abbr_std;
+}
 
 int wc_map_position(const struct wc_city *city)
 {
@@ -185,6 +216,8 @@ static int64_t transition_utc(const struct wc_city *city, int year, bool start)
 
 bool wc_is_dst(const struct wc_city *city, int64_t utc_seconds)
 {
+    const struct wc_transition *t = regional(city, utc_seconds);
+    if (t) return t->dst;
     if (!city->dst)
         return false;
     int64_t days = utc_seconds / 86400;
@@ -207,6 +240,8 @@ bool wc_is_dst(const struct wc_city *city, int64_t utc_seconds)
 
 int wc_offset_minutes(const struct wc_city *city, int64_t utc_seconds)
 {
+    const struct wc_transition *t = regional(city, utc_seconds);
+    if (t) return t->offset;
     return city->base_min + (wc_is_dst(city, utc_seconds) ? 60 : 0);
 }
 
