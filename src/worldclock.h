@@ -61,6 +61,7 @@ int wc_nth_weekday(int year, int month, int week, int dow);
 
 /* UTC offset in minutes for a city at a UTC epoch (seconds). */
 int wc_offset_minutes(const struct wc_city *city, int64_t utc_seconds);
+const char *wc_abbreviation(const struct wc_city *city, int64_t utc_seconds);
 bool wc_is_dst(const struct wc_city *city, int64_t utc_seconds);
 
 /* Local civil time for a city at a UTC epoch. */
