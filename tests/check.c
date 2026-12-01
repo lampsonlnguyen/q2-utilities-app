@@ -150,7 +150,8 @@ static void worldclock(void)
     /* Classic Blue: gloss band top line on the selected 52 px row. */
     app_theme("[IPOD]\nTHEME=1\nCLASSIC_LIGHT_ACCENT=0\nLIGHT=1\n", 12);
     app_draw(&app, pixels, HEIGHT, 0, UTC, &today);
-    assert(pixels[20 * HEIGHT + HEIGHT - 1 - 26] == 0xff94c7de);
+    /* Assert the theme's selected row at its left edge, away from text. */
+    assert(pixels[2 * HEIGHT + HEIGHT - 1 - 26] == 0xff94c7de);
     send("w -280", 0); /* 10 steps down the 16-city list */
     assert(app.focus == 10 && app.wc_top == 6);
     send("w 280", 0);
