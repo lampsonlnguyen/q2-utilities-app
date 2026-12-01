@@ -27,13 +27,46 @@ const struct wc_city WC_CITIES[] = {
     {"TYO", "Tokyo", "Asia/Tokyo", 540, NULL, 35.68, 139.69, "Japan", "JST", NULL},
     {"SYD", "Sydney", "Australia/Sydney", 600, &WC_SYD, -33.87, 151.21, "Australia", "AEST", "AEDT"},
     {"AKL", "Auckland", "Pacific/Auckland", 720, &WC_AKL, -36.85, 174.76, "New Zealand", "NZST", "NZDT"},
+    {"Z00", "Baker Island", "Etc/fixed", -720, NULL, -0.2, -176.5, "Fixed UTC offset", "UTC", NULL},
+    {"Z01", "Pago Pago", "Etc/fixed", -660, NULL, -14.3, -170.7, "Fixed UTC offset", "UTC", NULL},
+    {"Z02", "Marquesas", "Etc/fixed", -570, NULL, -9.5, -139.5, "Fixed UTC offset", "UTC", NULL},
+    {"Z03", "Gambier Islands", "Etc/fixed", -540, NULL, -23, -135, "Fixed UTC offset", "UTC", NULL},
+    {"Z04", "Pitcairn", "Etc/fixed", -480, NULL, -25, -130, "Fixed UTC offset", "UTC", NULL},
+    {"Z05", "Phoenix", "Etc/fixed", -420, NULL, 33.4, -112, "Fixed UTC offset", "UTC", NULL},
+    {"Z06", "Guatemala", "Etc/fixed", -360, NULL, 14.6, -90.5, "Fixed UTC offset", "UTC", NULL},
+    {"Z07", "Bogota", "Etc/fixed", -300, NULL, 4.7, -74, "Fixed UTC offset", "UTC", NULL},
+    {"Z08", "San Juan", "Etc/fixed", -240, NULL, 18.5, -66, "Fixed UTC offset", "UTC", NULL},
+    {"Z09", "UTC-03:30", "Etc/fixed", -210, NULL, 47, -52, "Fixed UTC offset", "UTC", NULL},
+    {"Z10", "Buenos Aires", "Etc/fixed", -180, NULL, -34.6, -58.4, "Fixed UTC offset", "UTC", NULL},
+    {"Z11", "South Georgia", "Etc/fixed", -120, NULL, -54, -36, "Fixed UTC offset", "UTC", NULL},
+    {"Z12", "Cape Verde", "Etc/fixed", -60, NULL, 15, -23, "Fixed UTC offset", "UTC", NULL},
+    {"Z13", "Accra", "Etc/fixed", 0, NULL, 5.6, -0.2, "Fixed UTC offset", "UTC", NULL},
+    {"Z14", "Lagos", "Etc/fixed", 60, NULL, 6.5, 3.4, "Fixed UTC offset", "UTC", NULL},
+    {"Z15", "Johannesburg", "Etc/fixed", 120, NULL, -26, 28, "Fixed UTC offset", "UTC", NULL},
+    {"Z16", "Nairobi", "Etc/fixed", 180, NULL, -1.3, 36.8, "Fixed UTC offset", "UTC", NULL},
+    {"Z17", "Tehran", "Etc/fixed", 210, NULL, 35.7, 51.4, "Fixed UTC offset", "UTC", NULL},
+    {"Z18", "Muscat", "Etc/fixed", 240, NULL, 23.6, 58.4, "Fixed UTC offset", "UTC", NULL},
+    {"Z19", "Kabul", "Etc/fixed", 270, NULL, 34.5, 69.2, "Fixed UTC offset", "UTC", NULL},
+    {"Z20", "Karachi", "Etc/fixed", 300, NULL, 24.9, 67, "Fixed UTC offset", "UTC", NULL},
+    {"Z21", "Kathmandu", "Etc/fixed", 345, NULL, 27.7, 85.3, "Fixed UTC offset", "UTC", NULL},
+    {"Z22", "Dhaka", "Etc/fixed", 360, NULL, 23.8, 90.4, "Fixed UTC offset", "UTC", NULL},
+    {"Z23", "Yangon", "Etc/fixed", 390, NULL, 16.8, 96.2, "Fixed UTC offset", "UTC", NULL},
+    {"Z24", "Eucla", "Etc/fixed", 525, NULL, -31.7, 128.9, "Fixed UTC offset", "UTC", NULL},
+    {"Z25", "Darwin", "Etc/fixed", 570, NULL, -12.5, 130.8, "Fixed UTC offset", "UTC", NULL},
+    {"Z26", "Brisbane", "Etc/fixed", 600, NULL, -27.5, 153, "Fixed UTC offset", "UTC", NULL},
+    {"Z27", "UTC+10:30", "Etc/fixed", 630, NULL, -31.5, 159, "Fixed UTC offset", "UTC", NULL},
+    {"Z28", "Noumea", "Etc/fixed", 660, NULL, -22.3, 166.5, "Fixed UTC offset", "UTC", NULL},
+    {"Z29", "Tarawa", "Etc/fixed", 720, NULL, 1.4, 173, "Fixed UTC offset", "UTC", NULL},
+    {"Z30", "UTC+12:45", "Etc/fixed", 765, NULL, -44, -176, "Fixed UTC offset", "UTC", NULL},
+    {"Z31", "Apia", "Etc/fixed", 780, NULL, -13.8, -171.8, "Fixed UTC offset", "UTC", NULL},
+    {"Z32", "Kiritimati", "Etc/fixed", 840, NULL, 1.9, -157.4, "Fixed UTC offset", "UTC", NULL},
 };
 const int WC_CITY_COUNT = (int)(sizeof WC_CITIES / sizeof WC_CITIES[0]);
 
 /* West to east: HNL, LAX, DEN, CHI, NYC, LON, PAR, BER, MOW, DXB, BOM,
  * SIN, SGN, TYO, SYD, AKL. Singapore (103.82E) sits just west of
  * Ho Chi Minh City (106.63E). */
-const int WC_MAP_ORDER[] = {4, 0, 3, 2, 1, 5, 6, 7, 8, 9, 10, 12, 11, 13, 14, 15};
+const int WC_MAP_ORDER[] = {16, 46, 47, 17, 4, 48, 18, 19, 20, 0, 21, 3, 22, 2, 1, 23, 24, 26, 25, 27, 28, 29, 5, 6, 30, 7, 31, 32, 8, 33, 9, 34, 36, 35, 10, 37, 38, 39, 12, 11, 40, 41, 13, 14, 42, 43, 44, 45, 15};
 const int WC_MAP_COUNT = (int)(sizeof WC_MAP_ORDER / sizeof WC_MAP_ORDER[0]);
 
 int wc_map_position(const struct wc_city *city)
