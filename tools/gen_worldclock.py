@@ -52,7 +52,7 @@ for i,(name,country,lat,lon) in enumerate(rows):
 source = (Path(__file__).resolve().parents[1] / 'src/worldclock.c').read_text()
 base = source.split('const struct wc_city WC_CITIES[] = {', 1)[1].split('#define WC_GENERATE_CITIES', 1)[0]
 base_lons = []
-pattern = re.compile(r'^\\s*\\{"[^"]+",\\s*"[^"]+",\\s*"[^"]+",\\s*-?\\d+,\\s*[^,]+,\\s*-?\\d+(?:\\.\\d+)?,\\s*(-?\\d+(?:\\.\\d+)?),')
+pattern = re.compile(r'^\s*\{"[^"]+",\s*"[^"]+",\s*"[^"]+",\s*-?\d+,\s*[^,]+,\s*-?\d+(?:\.\d+)?,\s*(-?\d+(?:\.\d+)?),')
 for line in base.splitlines():
     if line.lstrip().startswith('{"'):
         match = pattern.match(line)
