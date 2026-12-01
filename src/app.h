@@ -28,7 +28,7 @@ struct app {
     bool running;
     int64_t started, elapsed, laps[LAP_LIMIT];
     unsigned lap_count;
-    int year, month;
+    int year, month; /* Calendar: month is zero-based (0 = January). */
     struct task tasks[TASK_LIMIT];
     int task_count, task_index, task_page;
     bool save_failed, load_failed;
@@ -61,6 +61,7 @@ struct app {
 void app_wheel_config(struct app *app, const char *config);
 void app_theme(const char *config, int hour);
 void app_init(struct app *app, const char *task_path);
+void app_open_calendar(struct app *app, const struct tm *today);
 void app_input(struct app *app, const char *message, int64_t now, const struct tm *today);
 /* Draw an opaque frame into a portrait framebuffer. Stride is in pixels.
  * utc is the current UTC epoch (seconds) for World Clock; today is the
