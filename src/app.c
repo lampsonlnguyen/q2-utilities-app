@@ -580,6 +580,14 @@ static void make_layout(const struct app *app, struct layout *layout)
         button(layout, 18, 247, 108, 42, -1, "< Month");
         button(layout, 134, 247, 107, 42, 0, "Today");
         button(layout, 249, 247, 108, 42, 1, "Month >");
+        button(layout, 18, 291, 339, 28, 2, "Google Calendar");
+        break;
+    case CAL_SETTINGS:
+        button(layout,0,62,WIDTH,34,1,"Connect Google Calendar");
+        button(layout,0,96,WIDTH,34,2,"Check authorization");
+        button(layout,0,130,WIDTH,34,3,"Sync Now");
+        button(layout,0,164,WIDTH,34,4,app->calendar_auto?"Auto Sync: On":"Auto Sync: Off");
+        button(layout,0,198,WIDTH,34,5,"Disconnect");
         break;
     case TODO: {
         int start = app->task_page * TASKS_PER_PAGE;
@@ -766,8 +774,13 @@ static void activate(struct app *app, int code, int64_t now, const struct tm *to
             app->elapsed = app->lap_count = 0;
         }
         break;
+    case CAL_SETTINGS:
+        if(code==4) app->calendar_auto=!app->calendar_auto;
+        else app->calendar_request=code;
+        break;
     case CALENDAR:
-        if (code)
+        if(code==2) screen(app,CAL_SETTINGS);
+        else if (code)
             move_month(app, code);
         else
             set_today(app, today);
@@ -1171,6 +1184,8 @@ void app_input(struct app *app, const char *message, int64_t now, const struct t
         if (a == RETURN_KEY) {
             if (app->screen == HOME)
                 app->quit = true;
+            else if (app->screen == CAL_SETTINGS)
+                screen(app,CALENDAR);
             else if (app->screen == WC_DETAIL) {
                 /* Back to the list, focused on the city just viewed. */
                 screen(app, WORLD_CLOCK);
@@ -2547,6 +2562,8 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
     char title[32];
     if (app->screen == CALENDAR)
         snprintf(title, sizeof title, "%s %d", months[app->month], app->year);
+    else if (app->screen == CAL_SETTINGS)
+        snprintf(title,sizeof title,"Google Calendar");
     else if (app->screen == WC_DETAIL)
         snprintf(title, sizeof title, "%s", WC_CITIES[app->wc_selected].name);
     else if(app->screen==RINGTONE)
@@ -2669,6 +2686,18 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
     case WC_DETAIL:
         draw_world_clock_detail(app, pixels, stride, utc);
         break;
+    case CAL_SETTINGS: {
+        const char *status=app->calendar_status==1?"Working...":app->calendar_status==2?"Synced":app->calendar_status==4?"Authorize on phone":app->calendar_status==5?"Connected":app->calendar_status<0?"Unavailable":"Not connected";
+        draw_text_fitted(pixels,stride,18,34,339,status,INK);
+        draw_text_fitted(pixels,stride,18,237,339,app->calendar_last[0]?app->calendar_last:"Last synced: Never",MUTED);
+        if(app->calendar_url[0]) {
+            for(unsigned i=0;i<3 && i*42<strlen(app->calendar_url);++i) {
+                char line[43]; snprintf(line,sizeof line,"%.42s",app->calendar_url+i*42);
+                small_line(pixels,stride,18,258+i*17,339,line,INK);
+            }
+        }
+        break;
+    }
     case RINGTONE: case HOME: case TIME_GROUP: case TOOL_GROUP:
         break;
     }
@@ -2683,7 +2712,7 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
         bool selected = i == app->focus;
         int y = item->y + (item->h - F20_H) / 2;
         bool list = app->screen == HOME || app->screen == TIME_GROUP ||
-                    app->screen == TOOL_GROUP || app->screen == TASK_ACTIONS ||
+                    app->screen == TOOL_GROUP || app->screen == TASK_ACTIONS || app->screen == CAL_SETTINGS ||
                     (app->screen == TODO && item->code >= 0);
         if (list) {
             /* System list rows: theme selection painter, theme text
