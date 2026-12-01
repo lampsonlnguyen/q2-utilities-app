@@ -38,7 +38,16 @@ cp -R "$scratch/usr/include/." "$sysroot/usr/include/"
 if [[ -d /usr/include/alsa ]]; then
     cp -R /usr/include/alsa "$sysroot/usr/include/"
 fi
-for lib in libc.so.6 libgcc_s.so.1 ld-linux-mipsn8.so.1 libpthread.so.0 libasound.so.2 libm.so.6; do
+curl_headers="/usr/include/curl"
+if [[ ! -d "$curl_headers" ]]; then
+    curl_headers="/usr/include/$(gcc -print-multiarch)/curl"
+fi
+if [[ ! -d "$curl_headers" ]]; then
+    echo "Install libcurl4-openssl-dev before creating the sysroot." >&2
+    exit 1
+fi
+cp -R "$curl_headers" "$sysroot/usr/include/"
+for lib in libc.so.6 libgcc_s.so.1 ld-linux-mipsn8.so.1 libpthread.so.0 libasound.so.2 libm.so.6 libcurl.so.4; do
     source=""
     for candidate in "$scratch/root/lib/$lib" "$scratch/root/usr/lib/$lib"; do
         if [[ -f "$candidate" ]]; then source="$candidate"; break; fi
