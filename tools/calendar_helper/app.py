@@ -1,8 +1,10 @@
-"""Local development OAuth helper. Production requires HTTPS and durable storage."""
+"""OAuth helper with persistent SQLite sessions; deploy behind HTTPS."""
 import os
 import secrets
 import time
 import threading
+import sqlite3
+import hashlib
 from flask import Flask, request, redirect, jsonify, abort
 import requests
 
@@ -15,7 +17,29 @@ if not BASE.startswith("https://"):
     raise RuntimeError("PUBLIC_BASE_URL must use HTTPS")
 SCOPES = "https://www.googleapis.com/auth/calendar.events.readonly"
 pairs = {}
-sessions = {}
+DB = os.environ.get('CALENDAR_DB', 'calendar-sessions.sqlite3')
+os.umask(0o077)
+with sqlite3.connect(DB) as db:
+    db.execute('CREATE TABLE IF NOT EXISTS sessions (device TEXT PRIMARY KEY, refresh TEXT NOT NULL)')
+
+def device_key(device):
+    return hashlib.sha256(device.encode()).hexdigest()
+
+def session_get(device):
+    with sqlite3.connect(DB) as db:
+        row = db.execute('SELECT refresh FROM sessions WHERE device=?', (device_key(device),)).fetchone()
+        return row[0] if row else None
+
+def session_put(device, refresh):
+    with sqlite3.connect(DB) as db:
+        db.execute('INSERT OR REPLACE INTO sessions VALUES (?,?)', (device_key(device), refresh))
+
+def session_pop(device):
+    with sqlite3.connect(DB) as db:
+        key = device_key(device)
+        row = db.execute('SELECT refresh FROM sessions WHERE device=?', (key,)).fetchone()
+        db.execute('DELETE FROM sessions WHERE device=?', (key,))
+        return row[0] if row else None
 lock = threading.Lock()
 
 @app.after_request
@@ -71,7 +95,7 @@ def callback():
     if not token.get("refresh_token"):
         abort(502)
     with lock:
-        sessions[p["device"]] = token["refresh_token"]
+        session_put(p["device"], token["refresh_token"])
     return "Google Calendar connected. Return to your Q2."
 
 def credential():
@@ -84,7 +108,7 @@ def credential():
 def status():
     device = credential()
     with lock:
-        if device in sessions:
+        if session_get(device):
             return jsonify(status="connected")
         if any(p["device"]==device and p["expires"]>time.time() for p in pairs.values()):
             return jsonify(status="pending")
@@ -95,7 +119,7 @@ def events():
     import datetime as dt
     device = credential()
     with lock:
-        refresh = sessions.get(device)
+        refresh = session_get(device)
     if not refresh:
         abort(401)
     res = requests.post("https://oauth2.googleapis.com/token", data=dict(client_id=CLIENT, client_secret=SECRET, refresh_token=refresh, grant_type="refresh_token"), timeout=15)
@@ -120,7 +144,7 @@ def events():
 def disconnect():
     device = credential()
     with lock:
-        refresh = sessions.pop(device, None)
+        refresh = session_pop(device)
         for code in list(pairs):
             if pairs[code]["device"] == device:
                 del pairs[code]
