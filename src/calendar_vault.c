@@ -59,18 +59,35 @@ done:
     close(fd);
     return result;
 }
+static int retry_request(const char *op,const char *body,char *out,unsigned cap)
+{
+    for(int i=0;i<20;++i) {
+        int result=request(op,body,out,cap);
+        if(result>=0) return result;
+        if(access("/mnt/mmc/.vault/q2-vault",F_OK) || access("/tmp/q2-vault",F_OK)) break;
+        /* Retry only while the socket is absent; avoid repeated slow requests. */
+        if(access("/tmp/q2-vault.sock",F_OK)==0) break;
+        usleep(250000);
+    }
+    return -1;
+}
 int calendar_vault_get(char *token,unsigned capacity)
 {
     if(!token || !capacity) return -1;
     token[0]=0;
-    return request("get",NULL,token,capacity);
+    return retry_request("get",NULL,token,capacity);
 }
 int calendar_vault_put(const char *token)
 {
     if(!token || !*token || strlen(token)>127) return -1;
-    return request("put",token,NULL,0);
+    if(retry_request("put",token,NULL,0)!=1) return -1;
+    char verify[128];
+    int ok=retry_request("get",NULL,verify,sizeof verify)==1 && !strcmp(token,verify);
+    volatile char *wipe=verify;
+    for(unsigned i=0;i<sizeof verify;++i) wipe[i]=0;
+    return ok?1:-1;
 }
 int calendar_vault_delete(void)
 {
-    return request("delete",NULL,NULL,0);
+    return retry_request("delete",NULL,NULL,0);
 }
