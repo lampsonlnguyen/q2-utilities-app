@@ -3,7 +3,7 @@ Q2_CC ?= clang
 Q2_LD ?= ld.lld
 CFLAGS ?= -O2 -Wall -Wextra -Werror
 Q2_FLAGS = --target=mipsel-linux-gnu --sysroot="$(SYSROOT)" -march=mips32r2 -mabi=32 -mfp64 -mnan=2008 -mabs=2008
-Q2_OBJECTS = build/q2/app.o build/q2/platform_q2.o build/q2/browse.o build/q2/crt-q2.o build/q2/q2pod_scheme.o build/q2/worldclock.o build/q2/extra_tools.o build/q2/metronome_audio.o build/q2/calendar_vault.o build/q2/calendar_cache.o
+Q2_OBJECTS = build/q2/app.o build/q2/platform_q2.o build/q2/browse.o build/q2/crt-q2.o build/q2/q2pod_scheme.o build/q2/worldclock.o build/q2/extra_tools.o build/q2/metronome_audio.o build/q2/calendar_vault.o build/q2/calendar_cache.o build/q2/calendar_http.o build/q2/calendar_pair.o build/q2/calendar_sync.o
 CARD = dist/.utilities-app
 ICONS = $(CARD)/icon.png $(CARD)/icon-40.png $(CARD)/pane.png
 
@@ -13,6 +13,8 @@ check-sysroot:
 	@test -r "$(SYSROOT)/usr/include/time.h" && \
 		test -r "$(SYSROOT)/usr/include/mipsel-linux-gnu/gnu/stubs-o32_hard_2008.h" && \
 		test -r "$(SYSROOT)/lib/libc.so.6" && test -r "$(SYSROOT)/lib/libgcc_s.so.1" && \
+		test -r "$(SYSROOT)/lib/libcurl.so.4" && \
+		test -r "$(SYSROOT)/usr/include/curl/curl.h" && \
 		test -r "$(SYSROOT)/lib/ld-linux-mipsn8.so.1" || { \
 		echo 'Q2 sysroot is incomplete at $(SYSROOT).' >&2; \
 		echo 'Run: bash tools/mksysroot.sh "Q2 Firmware V1.36.zip" "$(SYSROOT)"' >&2; exit 1; }
@@ -25,7 +27,7 @@ $(CARD)/q2-utilities-app: $(Q2_OBJECTS)
 	mkdir -p $(@D)
 	$(Q2_LD) -m elf32ltsmip -e __start --dynamic-linker /lib/ld-linux-mipsn8.so.1 \
 		--image-base=0x400000 -z noexecstack --hash-style=sysv -s -o $@ $^ \
-		"$(SYSROOT)/lib/libc.so.6" "$(SYSROOT)/lib/libgcc_s.so.1" "$(SYSROOT)/lib/libpthread.so.0" "$(SYSROOT)/lib/libasound.so.2" "$(SYSROOT)/lib/ld-linux-mipsn8.so.1"
+		"$(SYSROOT)/lib/libc.so.6" "$(SYSROOT)/lib/libgcc_s.so.1" "$(SYSROOT)/lib/libpthread.so.0" "$(SYSROOT)/lib/libasound.so.2" "$(SYSROOT)/lib/libcurl.so.4" "$(SYSROOT)/lib/ld-linux-mipsn8.so.1"
 
 $(CARD)/q2app: q2app
 	mkdir -p $(@D)
