@@ -69,3 +69,8 @@ clean:
 
 .PHONY: all check clean check-sysroot
 
+
+# Generate offline IANA data before compiling either host or device.
+src/worldclock_data.inc: tools/gen_worldclock.py
+	python3 $<
+build/q2/worldclock.o build/host/check build/host/test_worldclock: src/worldclock_data.inc
