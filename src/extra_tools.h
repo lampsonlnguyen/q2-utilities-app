@@ -21,7 +21,7 @@ typedef struct {
 typedef struct {
     int bpm, beats_per_bar;
     int64_t start_ms, last_tap_ms;
-    bool running;
+    bool running, muted;
 } MetronomeState;
 
 typedef struct {
