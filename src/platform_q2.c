@@ -193,7 +193,8 @@ int main(int argc, char **argv)
                     app.clip_status=ok?1:-1;
                     if(ok&&save) app.quit=true;
                 }
-                if (uri && app.screen == HOME)
+                if (uri && (app.screen == HOME ||
+                            (selected == METRONOME && app.screen != METRONOME)))
                     app.quit = true;
             }
         }
