@@ -216,6 +216,13 @@ static void pomodoro_action(PomodoroState *s, int code, int64_t now) {
         if(s->phase){s->running=false;s->remaining_ms=(int64_t)s->break_minutes*MINUTE_MS;}
     }
 }
+int64_t metro_beat_index(const MetronomeState *m, int64_t now)
+{
+    if (!m->running || m->bpm < 30 || m->bpm > 300 || now < m->start_ms)
+        return -1;
+    int64_t elapsed = now - m->start_ms;
+    return (elapsed / 60000) * m->bpm + (elapsed % 60000) * m->bpm / 60000;
+}
 static void metronome_action(MetronomeState *s,int code,int64_t now) {
     if(code==7) s->muted=!s->muted;
     if(code==0) {s->running=!s->running;s->start_ms=now;}
@@ -372,9 +379,9 @@ void extra_display(const ExtraTools *s,ToolKind kind,int64_t now,
     case TOOL_METRONOME: {
         const MetronomeState *m=&s->metro;
         int beat=1;
-        if(m->running && now>=m->start_ms)
-            beat=(int)(((uint64_t)(now-m->start_ms)*(unsigned)m->bpm/60000u)%
-                       (unsigned)m->beats_per_bar)+1;
+        int64_t index=metro_beat_index(m,now);
+        if(index>=0 && m->beats_per_bar>0)
+            beat=(int)(index%m->beats_per_bar)+1;
         snprintf(a,na,"%d BPM   %d/%d",m->bpm,beat,m->beats_per_bar);
         snprintf(b,nb,"%s",m->running?"VISUAL BEAT ACTIVE":"Stopped");
         snprintf(c,nc,"On-screen pulse; audio pending Q2 API");
