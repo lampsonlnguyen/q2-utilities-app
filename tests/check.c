@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app.h"
+#include "worldclock.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -145,41 +146,30 @@ static void wheel(void)
 
 static void worldclock(void)
 {
-    tap(50, 106, 0); /* World Clock row: y=58..89 */
+    tap(50, 106, 0);
     assert(app.screen == WORLD_CLOCK && app.focus == 0 && app.wc_top == 0);
-    /* Classic Blue: gloss band top line on the selected 52 px row. */
+    assert(app.wc_count == 0); /* Fresh installation has no saved cities. */
     app_theme("[IPOD]\nTHEME=1\nCLASSIC_LIGHT_ACCENT=0\nLIGHT=1\n", 12);
     app_draw(&app, pixels, HEIGHT, 0, UTC, &today);
-    /* Assert the theme's selected row at its left edge, away from text. */
-    assert(pixels[2 * HEIGHT + HEIGHT - 1 - 26] == 0xff94c7de);
-    send("w -280", 0); /* 10 steps down the 16-city list */
-    assert(app.focus == 10 && app.wc_top == 6);
-    send("w 280", 0);
-    assert(app.focus == 0 && app.wc_top == 0);
-    tap(50, 42, 0); /* first city row -> detail (Los Angeles) */
-    assert(app.screen == WC_DETAIL && app.wc_selected == 0);
-    back(); /* -> WORLD_CLOCK */
-    assert(app.screen == WORLD_CLOCK);
-    /* World map footer button: y=286..319. Opens on Los Angeles. */
+    assert(pixels[2 * HEIGHT + HEIGHT - 1 - 286] == 0xff94c7de);
     tap(187, 303, 0);
-    assert(app.screen == WC_MAP && app.wc_map == 1);
-    send("w -28", 0); /* one city east in longitude order: LAX -> DEN */
-    assert(app.wc_map == 2);
-    tap(328, 88, 0); /* Tokyo on the map: lon 139.7, lat 35.7 */
-    assert(app.wc_map == 13);
-    /* The wheel walks every time zone: 2 more east to Auckland, a full
-     * sweep west end to end to Honolulu, and back east to Tokyo. */
-    send("w -56", 0);
-    assert(app.wc_map == 15);
-    send("w 420", 0);
-    assert(app.wc_map == 0);
-    send("w -364", 0);
-    assert(app.wc_map == 13);
-    send("k u 218", 0); /* Centre -> Tokyo detail */
-    assert(app.screen == WC_DETAIL && app.wc_selected == 13);
-    back(); /* -> WORLD_CLOCK, focused on Tokyo */
-    assert(app.screen == WORLD_CLOCK && app.focus == 13);
-    back(); /* -> HOME */
+    assert(app.screen == WC_MAP);
+    int city = WC_MAP_ORDER[app.wc_map];
+    send("k u 218", 0);
+    assert(app.screen == WORLD_CLOCK && app.wc_count == 1);
+    assert(app.wc_saved[0] == city && app.focus == 0);
+    assert(pixels[2 * HEIGHT + HEIGHT - 1 - 26] == 0xff94c7de);
+    tap(50, 42, 0);
+    assert(app.screen == WC_DETAIL && app.wc_selected == city);
+    back();
+    assert(app.screen == WORLD_CLOCK);
+    struct app reloaded;
+    app_init(&reloaded, app.task_path);
+    assert(reloaded.wc_count == 1 && reloaded.wc_saved[0] == city);
+    char path[512];
+    snprintf(path, sizeof path, "%s.clocks", app.task_path);
+    assert(unlink(path) == 0);
+    back();
     assert(app.screen == HOME);
 }
 
