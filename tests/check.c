@@ -325,7 +325,7 @@ static bool gold_near(int cx, int cy, int r)
 static void metronome_classic(void)
 {
     /* Classic pyramid in classic-light: at rest the rod hangs
-     * vertical on the centre line, the face is blue-tinted, the base
+     * vertical on the centre line, the face is ivory, the base
      * is dark, and the weight sits on the 120 BPM mark (y=127). */
     app_theme("[IPOD]\nTHEME=1\nCLASSIC_LIGHT_ACCENT=0\nLIGHT=1\n", 12);
     app.screen = TIME_GROUP; /* Hidden menu; verify retained metronome screen. */
@@ -338,21 +338,21 @@ static void metronome_classic(void)
         tap(70, 240, 5000);
     assert(!app.extra.metro.running);
     app_draw(&app, pixels, HEIGHT, 5000, UTC, &today);
-    assert(gold_near(187, 120, 4));
+    assert((pixels[187 * HEIGHT + HEIGHT - 1 - 100] & 0xffffff) == 0xb9bec4);
     assert(gold_near(187, 127, 10)); /* weight on the 120 BPM mark */
     uint32_t face = pixels[160 * HEIGHT + HEIGHT - 1 - 100];
-    assert((face & 255) > (face >> 16 & 255) + 20); /* blue, not grey */
+    assert((face & 0xffffff) == 0xf4e5c5); /* ivory */
     uint32_t base = pixels[140 * HEIGHT + HEIGHT - 1 - 190];
     assert((base >> 16 & 255) < 80 && (base >> 8 & 255) < 80 && (base & 255) < 80);
     tap(70, 240, 6000); /* Start */
     assert(app.extra.metro.running);
     /* 125 ms into the 500 ms beat: pendulum at the right extreme. */
     app_draw(&app, pixels, HEIGHT, 6125, UTC, &today);
-    assert(gold_near(237, 80, 5));
+    assert((pixels[237 * HEIGHT + HEIGHT - 1 - 80] & 0xffffff) == 0xb9bec4);
     assert(!gold_near(137, 80, 5));
     /* 375 ms in: left extreme. */
     app_draw(&app, pixels, HEIGHT, 6375, UTC, &today);
-    assert(gold_near(137, 80, 5));
+    assert((pixels[137 * HEIGHT + HEIGHT - 1 - 80] & 0xffffff) == 0xb9bec4);
     assert(!gold_near(237, 80, 5));
     tap(70, 240, 7000); /* Stop */
     assert(!app.extra.metro.running);
