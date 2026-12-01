@@ -44,6 +44,7 @@ static const struct { const char *uri, *title; enum screen screen; } tools[] = {
     {"calendar", "Calendar", CALENDAR},
     {"todo", "To-Do List", TODO},
     {"calculator", "Calculator", CALCULATOR},
+    {"metronome", "Metronome", METRONOME},
 };
 
 bool menu_screen(const char *uri, enum screen *out)
