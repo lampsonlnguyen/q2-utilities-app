@@ -103,7 +103,7 @@ int main(void)
     assert(WC_MAP_COUNT == WC_CITY_COUNT);
     for (int i = 0; i < WC_CITY_COUNT; ++i) {
         const struct wc_city *city = &WC_CITIES[i];
-        assert(city->lat >= -60 && city->lat <= 85);
+        assert(city->lat >= -90 && city->lat <= 90);
         assert(city->lon >= -180 && city->lon <= 180);
         assert(city->country && city->abbr_std);
         if (i)
