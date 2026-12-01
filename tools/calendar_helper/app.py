@@ -62,6 +62,12 @@ def pair():
         pairs[code] = dict(device=device, expires=now+600)
     return jsonify(code=code, device=device, url=BASE+"/authorize?code="+code)
 
+@app.post("/pair-native")
+def pair_native():
+    response = pair()
+    data = response.get_json()
+    return app.response_class(data["device"]+"\n"+data["url"]+"\n", mimetype="text/plain")
+
 @app.get("/authorize")
 def authorize():
     import hashlib, base64
