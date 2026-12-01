@@ -4,3 +4,4 @@ stop=1
 wifi=0
 
 audio=1
+needs=vault
