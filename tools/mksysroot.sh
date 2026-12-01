@@ -33,7 +33,12 @@ unsquashfs -processors 1 -no-progress -d "$scratch/root" "$scratch/rootfs.squash
 
 mkdir -p "$sysroot/usr/include" "$sysroot/lib"
 cp -R "$scratch/usr/include/." "$sysroot/usr/include/"
-for lib in libc.so.6 libgcc_s.so.1 ld-linux-mipsn8.so.1; do
+# ALSA development headers are architecture-independent apart from glibc headers.
+# CI installs libasound2-dev from Ubuntu's signed package archive.
+if [[ -d /usr/include/alsa ]]; then
+    cp -R /usr/include/alsa "$sysroot/usr/include/"
+fi
+for lib in libc.so.6 libgcc_s.so.1 ld-linux-mipsn8.so.1 libpthread.so.0 libasound.so.2 libm.so.6; do
     cp -L "$scratch/root/lib/$lib" "$sysroot/lib/$lib"
 done
 echo "Q2 sysroot is ready at $sysroot"
