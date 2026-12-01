@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Generate offline regional time zones from the build host's IANA tzdata."""
+import datetime as dt
+import json
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+root = Path('/usr/share/zoneinfo')
+start = int(dt.datetime(2020, 1, 1, tzinfo=dt.timezone.utc).timestamp())
+end = int(dt.datetime(2051, 1, 1, tzinfo=dt.timezone.utc).timestamp())
+def coord(s, n):
+    return (-1 if s[0]=='-' else 1)*(int(s[1:n+1])+int(s[n+1:n+3])/60+(int(s[n+3:])/3600 if len(s)>n+3 else 0))
+def state(z, t):
+    d=dt.datetime.fromtimestamp(t, dt.timezone.utc).astimezone(z)
+    return int(d.utcoffset().total_seconds()//60), bool(d.dst()), d.tzname()
+rows=[]
+for line in (root/'zone.tab').read_text().splitlines():
+    if not line or line.startswith('#'): continue
+    country, coords, name, *_ = line.split('\t')
+    split=next(i for i in range(1,len(coords)) if coords[i] in '+-')
+    rows.append((name, country, coord(coords[:split],2), coord(coords[split:],3)))
+rows.sort()
+q=json.dumps
+out=['/* Generated from IANA zone.tab; UTC transitions 2020–2050. */']
+entries=[]; transitions=[]; spans=[]
+for i,(name,country,lat,lon) in enumerate(rows):
+    z=ZoneInfo(name)
+    old=state(z,start)
+    first=len(transitions)
+    transitions.append((start,*old))
+    t=start
+    while t<end:
+        nxt=min(t+86400,end)
+        new=state(z,nxt)
+        if new!=old:
+            lo,hi=t,nxt
+            while hi-lo>1:
+                mid=(lo+hi)//2
+                if state(z,mid)==old: lo=mid
+                else: hi=mid
+            transitions.append((hi,*new))
+            old=new
+        t=nxt
+    spans.append((first,len(transitions)-first))
+    off,_,abbr=state(z,start)
+    label=name.split('/')[-1].replace('_',' ')
+    entries.append('{'+','.join([q(name),q(label),q(name),str(off),'NULL',str(lat),str(lon),q(country),q(abbr),'NULL'])+'},')
+out+=['#ifdef WC_GENERATE_CITIES',*entries,'#elif defined(WC_GENERATE_ORDER)',','.join(str(i) for i in sorted(range(len(rows)),key=lambda i:rows[i][3]))+',','#else','static const struct wc_transition wc_transitions[] = {']
+out += ['{%d,%d,%d,%s},'%(t,o,d,q(a)) for t,o,d,a in transitions]
+out+=['};','static const struct wc_span wc_spans[] = {']+['{%d,%d},'%s for s in spans]+['};','#endif']
+Path('src/worldclock_data.inc').write_text('\n'.join(out)+'\n')
