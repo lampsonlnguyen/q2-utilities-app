@@ -216,6 +216,22 @@ static void pomodoro_action(PomodoroState *s, int code, int64_t now) {
         if(s->phase){s->running=false;s->remaining_ms=(int64_t)s->break_minutes*MINUTE_MS;}
     }
 }
+void metro_click_pcm(int16_t *stereo, bool accent)
+{
+    unsigned period = accent ? 24 : 40;
+    int amplitude = accent ? 12000 : 8000;
+    for (unsigned i = 0; i < METRO_CLICK_FRAMES; ++i) {
+        unsigned phase = i % period;
+        int wave = phase < period / 2 ? (int)(4 * phase) - (int)period
+                                      : (int)(3 * period) - (int)(4 * phase);
+        int envelope = (int)(METRO_CLICK_FRAMES - i);
+        int sample = wave * amplitude / (int)period;
+        sample = sample * envelope / METRO_CLICK_FRAMES;
+        if (i < 24)
+            sample = sample * (int)i / 24;
+        stereo[2 * i] = stereo[2 * i + 1] = (int16_t)sample;
+    }
+}
 int64_t metro_beat_index(const MetronomeState *m, int64_t now)
 {
     if (!m->running || m->bpm < 30 || m->bpm > 300 || now < m->start_ms)
