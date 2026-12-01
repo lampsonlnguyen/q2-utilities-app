@@ -217,6 +217,7 @@ static void pomodoro_action(PomodoroState *s, int code, int64_t now) {
     }
 }
 static void metronome_action(MetronomeState *s,int code,int64_t now) {
+    if(code==7) s->muted=!s->muted;
     if(code==0) {s->running=!s->running;s->start_ms=now;}
     if(code==1||code==2||code==3||code==4) {
         int delta=code==1?-1:code==2?1:code==3?-10:10;
@@ -317,7 +318,7 @@ void extra_action(ExtraTools *s,ToolKind kind,int code,int64_t now,const struct 
 int extra_button_count(ToolKind kind) {
     switch(kind) {
     case TOOL_POMODORO:return 7;
-    case TOOL_METRONOME:return 7;
+    case TOOL_METRONOME:return 8;
     case TOOL_CONVERTER:return 6;
     case TOOL_RANDOM:return 6;
     case TOOL_COUNTDOWN:return 6;
@@ -329,7 +330,7 @@ int extra_button_count(ToolKind kind) {
 }
 const char *extra_button_label(const ExtraTools *s,ToolKind kind,int code) {
     static const char *const pomo[]={"Start","Reset","Work/Rest","Work -","Work +","Rest -","Rest +"};
-    static const char *const metro[]={"Start","BPM -","BPM +","-10 BPM","+10 BPM","Beats","Tap"};
+    static const char *const metro[]={"Start","BPM -","BPM +","-10 BPM","+10 BPM","Beats","Tap","Sound"};
     static const char *const count[]={"Start","Reset","-1 min","+1 min","-10 sec","+10 sec"};
     static const char *const conv[]={"Units","Swap","-10","-1","+1","+10"};
     static const char *const random[]={"Generate","Mode","Min -","Min +","Max -","Max +"};
@@ -338,6 +339,7 @@ const char *extra_button_label(const ExtraTools *s,ToolKind kind,int code) {
     static const char *const counter[]={"+1","-1","Reset","Next","Previous"};
     if(code<0||code>=extra_button_count(kind))return "";
     if(kind==TOOL_POMODORO && code==0)return s->pomo.running?"Pause":"Start";
+    if(kind==TOOL_METRONOME && code==7)return s->metro.muted?"Sound Off":"Sound On";
     if(kind==TOOL_METRONOME && code==0)return s->metro.running?"Stop":"Start";
     if(kind==TOOL_COUNTDOWN && code==0)return s->countdown.running?"Pause":"Start";
     switch(kind) {
