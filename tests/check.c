@@ -77,6 +77,40 @@ static void calendar(void)
     back();
 }
 
+/* Exercise the direct-launch path as well as the Utilities home menu. */
+static void calendar_direct_launch(void)
+{
+    struct app direct;
+    app_init(&direct, app.task_path);
+    for (int month = 0; month < 12; ++month) {
+        struct tm date = { .tm_year = 126, .tm_mon = month, .tm_mday = 1 };
+        app_open_calendar(&direct, &date);
+        assert(direct.screen == CALENDAR && direct.year == 2026 && direct.month == month);
+        app_draw(&direct, pixels, HEIGHT, 0, UTC, &date);
+        /* No calendar day may appear between the six-week grid and buttons. */
+        uint32_t paper = pixels[2 * HEIGHT + HEIGHT - 1 - 220];
+        for (int x = 19; x < 355; ++x)
+            for (int y = 220; y < 247; ++y)
+                assert(pixels[x * HEIGHT + HEIGHT - 1 - y] == paper);
+    }
+    /* December -> January -> December, using the actual touch buttons. */
+    const struct tm december = { .tm_year = 126, .tm_mon = 11, .tm_mday = 31 };
+    app_open_calendar(&direct, &december);
+    app_input(&direct, "t d 300 260", 0, &december);
+    app_input(&direct, "t u 300 260", 1, &december);
+    assert(direct.year == 2027 && direct.month == 0);
+    app_input(&direct, "t d 50 260", 2, &december);
+    app_input(&direct, "t u 50 260", 3, &december);
+    assert(direct.year == 2026 && direct.month == 11);
+    /* Corrupt month state must recover before any table lookup. */
+    direct.month = 12;
+    app_draw(&direct, pixels, HEIGHT, 0, UTC, &december);
+    assert(direct.year == 2026 && direct.month == 11);
+    direct.month = -1;
+    app_draw(&direct, pixels, HEIGHT, 0, UTC, &december);
+    assert(direct.month == 11);
+}
+
 static void wheel(void)
 {
     send("w -27", 0);
@@ -406,6 +440,7 @@ int main(void)
     stopwatch();
     t9();
     calendar();
+    calendar_direct_launch();
     worldclock();
     tasks(path);
     expanded_utilities();
