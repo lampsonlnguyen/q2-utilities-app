@@ -346,13 +346,14 @@ static void metronome_classic(void)
     assert((base >> 16 & 255) < 80 && (base >> 8 & 255) < 80 && (base & 255) < 80);
     tap(70, 240, 6000); /* Start */
     assert(app.extra.metro.running);
-    /* 125 ms into the 500 ms beat: pendulum at the right extreme. */
+    /* 125 ms into the 500 ms beat: pendulum at the right extreme.
+     * Sample the silver shaft below the gold tip, not the tip itself. */
     app_draw(&app, pixels, HEIGHT, 6125, UTC, &today);
-    assert((pixels[237 * HEIGHT + HEIGHT - 1 - 80] & 0xffffff) == 0xb9bec4);
+    assert((pixels[230 * HEIGHT + HEIGHT - 1 - 95] & 0xffffff) == 0xb9bec4);
     assert(!gold_near(137, 80, 5));
     /* 375 ms in: left extreme. */
     app_draw(&app, pixels, HEIGHT, 6375, UTC, &today);
-    assert((pixels[137 * HEIGHT + HEIGHT - 1 - 80] & 0xffffff) == 0xb9bec4);
+    assert((pixels[144 * HEIGHT + HEIGHT - 1 - 95] & 0xffffff) == 0xb9bec4);
     assert(!gold_near(237, 80, 5));
     tap(70, 240, 7000); /* Stop */
     assert(!app.extra.metro.running);
