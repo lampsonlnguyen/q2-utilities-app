@@ -2675,7 +2675,7 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
         break;
     case WORLD_CLOCK:
         for (int i = 0; i < layout.count; ++i) {
-            if (layout.items[i].code == WC_CITY_COUNT) {
+            if (layout.items[i].code == app->wc_count) {
                 /* The World map footer button below the rows. */
                 bool selected = app->focus == app->wc_count;
                 paint_list_row(pixels, stride, &layout.items[i], selected);
