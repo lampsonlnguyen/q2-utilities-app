@@ -75,6 +75,8 @@ void extra_tick(ExtraTools *tools, int64_t now);
  * vertical, positive to the right; the beat ticks as the pendulum
  * crosses the centre (phase 0 and 0.5). */
 #define METRO_PENDULUM_MAX_DEG 24.0
+/* Zero-based beat index, or -1 when stopped. */
+int64_t metro_beat_index(const MetronomeState *m, int64_t now);
 double metro_pendulum_angle_deg(int bpm, int64_t elapsed_ms);
 double metro_weight_dist(int bpm); /* pivot -> weight, px (40..115) */
 int metro_scale_y(int bpm, int pivot_y); /* y of a tempo mark on the face */
