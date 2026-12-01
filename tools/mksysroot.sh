@@ -29,7 +29,7 @@ gnu="$scratch/usr/include/mipsel-linux-gnu/gnu"
 cp "$gnu/stubs-o32_hard.h" "$gnu/stubs-o32_hard_2008.h"
 unzip -p "$stock" 'Q2 Firmware V1.36/update.tar' |
     tar -xOf - recovery-update/rootfs.squashfs > "$scratch/rootfs.squashfs"
-unsquashfs -processors 1 -no-progress -d "$scratch/root" "$scratch/rootfs.squashfs" lib > /dev/null
+unsquashfs -processors 1 -no-progress -d "$scratch/root" "$scratch/rootfs.squashfs" lib usr/lib > /dev/null
 
 mkdir -p "$sysroot/usr/include" "$sysroot/lib"
 cp -R "$scratch/usr/include/." "$sysroot/usr/include/"
@@ -39,6 +39,17 @@ if [[ -d /usr/include/alsa ]]; then
     cp -R /usr/include/alsa "$sysroot/usr/include/"
 fi
 for lib in libc.so.6 libgcc_s.so.1 ld-linux-mipsn8.so.1 libpthread.so.0 libasound.so.2 libm.so.6; do
-    cp -L "$scratch/root/lib/$lib" "$sysroot/lib/$lib"
+    source=""
+    for candidate in "$scratch/root/lib/$lib" "$scratch/root/usr/lib/$lib"; do
+        if [[ -f "$candidate" ]]; then source="$candidate"; break; fi
+    done
+    if [[ -z "$source" ]]; then
+        source=$(find "$scratch/root/lib" "$scratch/root/usr/lib" -type f -name "$lib*" -print -quit)
+    fi
+    if [[ -z "$source" ]]; then
+        echo "Missing firmware library: $lib" >&2
+        exit 1
+    fi
+    cp -L "$source" "$sysroot/lib/$lib"
 done
 echo "Q2 sysroot is ready at $sysroot"
