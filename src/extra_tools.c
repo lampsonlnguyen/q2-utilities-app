@@ -226,7 +226,7 @@ void metro_click_pcm(int16_t *stereo, bool accent)
                                       : (int)(3 * period) - (int)(4 * phase);
         int envelope = (int)(METRO_CLICK_FRAMES - i);
         int sample = wave * amplitude / (int)period;
-        sample = sample * envelope / METRO_CLICK_FRAMES;
+        sample = sample * envelope / (int)METRO_CLICK_FRAMES;
         if (i < 24)
             sample = sample * (int)i / 24;
         stereo[2 * i] = stereo[2 * i + 1] = (int16_t)sample;
