@@ -36,9 +36,9 @@ static void *worker(void *unused)
     } else {
     char *body=NULL;
     int saved=calendar_vault_get(credential,sizeof credential);
-    int status=saved==1 ? calendar_request(base_url,"/events",credential,0,&body) : 0;
+    int status=saved==1 ? calendar_request(base_url,"/events-native",credential,0,&body) : 0;
     if(saved==0 || status==401 || status==403) next=CAL_SYNC_AUTH;
-    else if(status==200 && body && !strncmp(body,"{\"events\":[",11) &&
+    else if(status==200 && body && !strncmp(body,"Q2CAL/1\n",8) &&
             calendar_cache_write(cache_path,body)) next=CAL_SYNC_OK;
     free(body);
     }
