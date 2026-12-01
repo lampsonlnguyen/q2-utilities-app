@@ -3,6 +3,8 @@
  * which follows q2-fidget (Buddy).
  */
 #include "app.h"
+#include "calendar_sync.h"
+#include <sys/prctl.h>
 #include "browse.h"
 #ifdef METRO_AUDIO
 #include "metronome_audio.h"
@@ -86,6 +88,7 @@ int main(int argc, char **argv)
     enum screen selected = HOME;
     if (uri && !menu_screen(uri, &selected))
         return 1;
+    if(selected==CALENDAR) prctl(PR_SET_DUMPABLE,0,0,0,0);
     unlink(ERROR_FILE);
     struct sigaction action = { .sa_handler = stop };
     sigemptyset(&action.sa_mask);
@@ -140,6 +143,14 @@ int main(int argc, char **argv)
     #ifdef METRO_AUDIO
     if (selected == METRONOME) metro_worker_start(argc > 1 ? argv[1] : "plughw:0,0", argc > 2 ? argv[2] : "h");
     #endif
+    char calendar_base[512]={0};
+    const char *calendar_cache="/mnt/mmc/.utilities-app/calendar.json";
+    FILE *calendar_config=fopen("/mnt/mmc/.utilities-app/calendar-server.txt","r");
+    if(calendar_config) {
+        if(fgets(calendar_base,sizeof calendar_base,calendar_config)) calendar_base[strcspn(calendar_base,"\r\n")]=0;
+        fclose(calendar_config);
+    }
+    int64_t next_sync=0;
     int theme_hour = -1;
     error = "Q2 Pod input socket stopped responding";
     while (!stopping && !app.quit) {
@@ -153,6 +164,24 @@ int main(int argc, char **argv)
             load_config(&app, theme_hour);
         }
         int64_t now = monotonic_ms();
+        if(app.screen==CALENDAR || app.screen==CAL_SETTINGS) {
+            int previous=app.calendar_status;
+            int status=calendar_sync_poll();
+            if(status!=CAL_SYNC_IDLE) app.calendar_status=status;
+            if(status==CAL_SYNC_PENDING) snprintf(app.calendar_url,sizeof app.calendar_url,"%s",calendar_pairing_url());
+            else if(status==CAL_SYNC_CONNECTED || status==CAL_SYNC_OK || status==CAL_SYNC_AUTH) app.calendar_url[0]=0;
+            if(status==CAL_SYNC_OK && previous!=status) strftime(app.calendar_last,sizeof app.calendar_last,"Last synced: %m/%d %H:%M",&today);
+            if(status!=CAL_SYNC_BUSY && app.calendar_request) {
+                int request=app.calendar_request;
+                app.calendar_request=0;
+                enum calendar_operation op=request==1?CAL_OP_PAIR:request==2?CAL_OP_STATUS:request==3?CAL_OP_SYNC:CAL_OP_DISCONNECT;
+                app.calendar_status=calendar_base[0] && calendar_operation_start(op,calendar_base,calendar_cache)?CAL_SYNC_BUSY:CAL_SYNC_ERROR;
+                next_sync=now+900000;
+            } else if(status!=CAL_SYNC_BUSY && app.calendar_auto && calendar_base[0] && now>=next_sync) {
+                calendar_sync_start(calendar_base,calendar_cache);
+                next_sync=now+900000;
+            }
+        }
 #ifdef METRO_AUDIO
         metro_worker_update(&app.extra.metro);
 #endif
@@ -211,6 +240,7 @@ int main(int argc, char **argv)
 #ifdef METRO_AUDIO
     metro_worker_stop();
 #endif
+    calendar_sync_stop();
     result = (stopping || app.quit) ? 0 : 1;
     if (visible != front) {
         var.yoffset = front;
