@@ -146,6 +146,41 @@ def events():
         params["pageToken"] = data["nextPageToken"]
     abort(413)
 
+@app.get("/events-native")
+def events_native():
+    import datetime as dt
+    data = events().get_json()
+    lines = ["Q2CAL/1"]
+    for event in data["events"]:
+        if event.get("status") == "cancelled":
+            continue
+        start = event.get("start", {})
+        end = event.get("end", {})
+        a = start.get("date") or start.get("dateTime")
+        b = end.get("date") or end.get("dateTime")
+        if not a or not b:
+            continue
+        try:
+            if "date" in start:
+                first = dt.date.fromisoformat(a)
+                last = dt.date.fromisoformat(b) - dt.timedelta(days=1)
+                label = "All day"
+            else:
+                first = dt.datetime.fromisoformat(a.replace("Z", "+00:00")).date()
+                finish = dt.datetime.fromisoformat(b.replace("Z", "+00:00"))
+                last = (finish - dt.timedelta(microseconds=1)).date()
+                label = a[11:16] + "-" + b[11:16]
+            if last < first:
+                last = first
+        except ValueError:
+            continue
+        title = " ".join((event.get("summary") or "(Untitled)").split())[:120]
+        lines.append(f"{first}\t{last}\t{label}\t{title}")
+    body = "\n".join(lines) + "\n"
+    if len(body.encode("utf-8")) > 1024 * 1024:
+        abort(413)
+    return app.response_class(body, mimetype="text/plain")
+
 @app.post("/disconnect")
 def disconnect():
     device = credential()
