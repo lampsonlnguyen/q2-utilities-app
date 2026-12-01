@@ -782,7 +782,7 @@ static void activate(struct app *app, int code, int64_t now, const struct tm *to
         break;
     case CAL_AGENDA:
         if(code<0 && app->calendar_page>0) --app->calendar_page;
-        if(code>0 && app->calendar_agenda_count>6) ++app->calendar_page;
+        if(code>0 && app->calendar_agenda_count>(unsigned)(app->calendar_page+1)*6) ++app->calendar_page;
         break;
     case CAL_SETTINGS:
         if(code==4) app->calendar_auto=!app->calendar_auto;
@@ -2703,7 +2703,7 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
         break;
     case CAL_AGENDA:
         if(!app->calendar_agenda_count) draw_text(pixels,stride,18,48,"No cached events",MUTED);
-        for(unsigned i=0;i<6 && i<app->calendar_agenda_count;++i)
+        for(unsigned i=0;i<6 && i+(unsigned)app->calendar_page*6<app->calendar_agenda_count;++i)
             draw_text_fitted(pixels,stride,18,42+(int)i*37,339,app->calendar_agenda[i],INK);
         break;
     case CAL_SETTINGS: {
