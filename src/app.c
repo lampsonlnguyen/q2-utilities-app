@@ -222,11 +222,11 @@ static void screen(struct app *app, enum screen next)
 
 static void wc_load(struct app *app)
 {
-    char path[512], code[16];
+    char path[512], code[128];
     if (snprintf(path, sizeof path, "%s.clocks", app->task_path) >= (int)sizeof path) return;
     FILE *file = fopen(path, "r");
     if (!file) return;
-    while (app->wc_count < 64 && fscanf(file, "%15s", code) == 1) {
+    while (app->wc_count < 64 && fscanf(file, "%127s", code) == 1) {
         for (int i = 0; i < WC_CITY_COUNT; ++i) {
             if (strcmp(code, WC_CITIES[i].code)) continue;
             bool duplicate = false;
@@ -1506,7 +1506,7 @@ static void draw_world_clock_row(struct app *app, uint32_t *pixels, unsigned str
     static const char *const mo[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     char left[48], time[8], sub[64], offset[16];
-    snprintf(left, sizeof left, "%s  %s", city->code, city->name);
+    snprintf(left, sizeof left, "%s", city->name);
     snprintf(time, sizeof time, "%02d:%02d", hour, min);
     format_offset(offset, sizeof offset, wc_offset_minutes(city, utc));
     int64_t city_day = wc_days_from_civil(year, (unsigned)month, (unsigned)mday);
@@ -1933,7 +1933,7 @@ static void draw_world_clock_map(struct app *app, uint32_t *pixels, unsigned str
     format_offset(offset, sizeof offset, wc_offset_minutes(city, utc));
     snprintf(line, sizeof line, "%s, %s", city->name, city->country);
     draw_text_fitted(pixels, stride, 18, WC_MAP_INFO_Y, WIDTH - 36, line, INK);
-    const char *abbr = wc_is_dst(city, utc) && city->abbr_dst ? city->abbr_dst : city->abbr_std;
+    const char *abbr = wc_abbreviation(city, utc);
     snprintf(line, sizeof line, "%s (%s)   %02d:%02d", abbr, offset, hour, min);
     draw_text_fitted(pixels, stride, 18, WC_MAP_INFO_Y + 22, WIDTH - 36, line, ACCENT);
     int diff = wc_offset_minutes(city, utc) - wc_offset_minutes(&WC_CITIES[0], utc);
