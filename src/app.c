@@ -314,8 +314,16 @@ static int first_weekday(int year, int month)
 
 static void set_today(struct app *app, const struct tm *today)
 {
-    app->year = today->tm_year + 1900;
-    app->month = today->tm_mon;
+    /* Keep the same zero-based month convention as struct tm. */
+    app->year = today->tm_year >= -1899 && today->tm_year <= 8099
+                    ? today->tm_year + 1900 : 1970;
+    app->month = today->tm_mon >= 0 && today->tm_mon < 12 ? today->tm_mon : 0;
+}
+
+void app_open_calendar(struct app *app, const struct tm *today)
+{
+    screen(app, CALENDAR);
+    set_today(app, today);
 }
 
 static void move_month(struct app *app, int delta)
@@ -664,9 +672,10 @@ static void activate(struct app *app, int code, int64_t now, const struct tm *to
     switch (app->screen) {
     case HOME:
         app->home_focus = app->focus;
-        screen(app, (enum screen)code);
         if (code == CALENDAR)
-            set_today(app, today);
+            app_open_calendar(app, today);
+        else
+            screen(app, (enum screen)code);
         break;
     case TIME_GROUP:
     case TOOL_GROUP:
@@ -1415,6 +1424,7 @@ static void draw_calendar(const struct app *app, uint32_t *pixels, unsigned stri
         centered(pixels, stride, 19 + i * 48, 44, 48, weekdays[i], MUTED);
     int first = first_weekday(app->year, app->month);
     int days = days_in_month(app->year, app->month);
+    /* A Gregorian month occupies at most six rows. */
     bool current_month = app->year == today->tm_year + 1900 && app->month == today->tm_mon;
     for (int day = 1; day <= days; ++day) {
         int cell = first + day - 1;
@@ -2475,6 +2485,10 @@ static void draw_clip(struct app *app,uint32_t *pixels,unsigned stride)
 void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, time_t utc, const struct tm *today)
 {
     extra_tick(&app->extra,now);
+    /* Recover before indexing the month-name and day-count tables. */
+    if (app->screen == CALENDAR &&
+        (app->month < 0 || app->month >= 12 || app->year < 1 || app->year > 9999))
+        set_today(app, today);
     struct layout layout;
     make_layout(app, &layout);
     fill(pixels, stride, 0, 0, WIDTH, HEIGHT, BG);

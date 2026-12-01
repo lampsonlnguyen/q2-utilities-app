@@ -126,11 +126,11 @@ int main(int argc, char **argv)
         if(selected==RINGTONE) ringtone_load(&app,getenv("Q2_CONTEXT"));
         if (selected == CALENDAR) {
             time_t date = time(NULL);
-            struct tm today;
-            if (localtime_r(&date, &today)) {
-                app.year = today.tm_year + 1900;
-                app.month = today.tm_mon + 1;
-            }
+            struct tm today = { .tm_year = 70, .tm_mday = 1 };
+            struct tm local;
+            if (localtime_r(&date, &local))
+                today = local;
+            app_open_calendar(&app, &today);
         }
     }
 
