@@ -2,6 +2,7 @@
 #include "calendar_sync.h"
 #include "calendar_http.h"
 #include "calendar_cache.h"
+#include "calendar_vault.h"
 #include <pthread.h>
 #include <curl/curl.h>
 #include <stdlib.h>
@@ -17,9 +18,10 @@ static void *worker(void *unused)
 {
     (void)unused;
     char *body=NULL;
-    int status=calendar_request(base_url,"/events",credential,0,&body);
+    int saved=calendar_vault_get(credential,sizeof credential);
+    int status=saved==1 ? calendar_request(base_url,"/events",credential,0,&body) : 0;
     enum calendar_sync_result next=CAL_SYNC_ERROR;
-    if(status==401 || status==403) next=CAL_SYNC_AUTH;
+    if(saved==0 || status==401 || status==403) next=CAL_SYNC_AUTH;
     else if(status==200 && body && !strncmp(body,"{\"events\":[",11) &&
             calendar_cache_write(cache_path,body)) next=CAL_SYNC_OK;
     free(body);
@@ -43,15 +45,15 @@ enum calendar_sync_result calendar_sync_poll(void)
     return current;
 }
 
-int calendar_sync_start(const char *base, const char *token, const char *cache)
+int calendar_sync_start(const char *base, const char *cache)
 {
     calendar_sync_poll();
-    if(active || !base || !token || !*token || !cache ||
-       strlen(base)>=sizeof base_url || strlen(token)>=sizeof credential ||
+    if(active || !base || !cache ||
+       strlen(base)>=sizeof base_url ||
        strlen(cache)>=sizeof cache_path) return 0;
     if(curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK) return 0;
     strcpy(base_url,base);
-    strcpy(credential,token);
+    memset(credential,0,sizeof credential);
     strcpy(cache_path,cache);
     result=CAL_SYNC_BUSY;
     if(pthread_create(&thread,NULL,worker,NULL)) {
