@@ -11,7 +11,7 @@ enum { WIDTH = 375, HEIGHT = 320, TASK_LIMIT = 32, TASK_LENGTH = 140, LAP_LIMIT 
 
 enum screen { HOME, STOPWATCH, CALENDAR, TODO, CALCULATOR, WORLD_CLOCK, WC_DETAIL, EDIT_TASK, TASK_ACTIONS, WC_MAP,
               TIME_GROUP, TOOL_GROUP, POMODORO, METRONOME, COUNTDOWN,
-              CONVERTER, RANDOMIZER, DATE_CALC, ENGINEERING, EVENT_COUNTER, RINGTONE, CAL_SETTINGS };
+              CONVERTER, RANDOMIZER, DATE_CALC, ENGINEERING, EVENT_COUNTER, RINGTONE, CAL_SETTINGS, CAL_AGENDA };
 
 struct task {
     bool done;
@@ -28,7 +28,10 @@ struct app {
     bool running;
     int64_t started, elapsed, laps[LAP_LIMIT];
     unsigned lap_count;
-    int calendar_request, calendar_status;
+    int calendar_request, calendar_status, calendar_day, calendar_page;
+    unsigned calendar_counts[32];
+    char calendar_agenda[6][160];
+    unsigned calendar_agenda_count;
     bool calendar_auto;
     char calendar_url[512], calendar_last[32];
     int year, month; /* Calendar: month is zero-based (0 = January). */
