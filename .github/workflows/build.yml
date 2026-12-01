@@ -18,7 +18,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld make gcc python3 python3-venv zip unzip file squashfs-tools curl binutils libasound2-dev
+          sudo apt-get install -y clang lld make gcc python3 python3-venv zip unzip file squashfs-tools curl binutils libasound2-dev libcurl4-openssl-dev
       - uses: actions/cache@v5
         id: sysroot
         with:
@@ -115,9 +115,9 @@ jobs:
             gh release upload "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" --clobber
           elif [[ -f "docs/releases/$RELEASE_TAG.md" ]]; then
             gh release create "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" \
-              --verify-tag --title "Utilities $RELEASE_TAG" \
+              --verify-tag --prerelease --title "Utilities $RELEASE_TAG" \
               --notes-file "docs/releases/$RELEASE_TAG.md"
           else
             gh release create "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" \
-              --verify-tag --generate-notes --title "Utilities $RELEASE_TAG"
+              --verify-tag --prerelease --generate-notes --title "Utilities $RELEASE_TAG"
           fi
