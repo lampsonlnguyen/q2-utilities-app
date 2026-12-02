@@ -522,8 +522,7 @@ static void page_menu(Reply *r) {
     row(r, "list", "settings", "Settings", "", "");
     if (pending) snprintf(r->message, sizeof r->message, "refresh");
 #ifdef WEATHER_INTEGRATED
-    /* Avoid live replacement of the first nested list while opening it. */
-    r->message[0] = 0;
+    /* Live lists also redraw when covers arrive after the first reply. */
     row(r, "action", "refresh", "Update Now", pending ? "Updating..." : "Refresh forecasts", "");
 #endif
 }
@@ -721,6 +720,12 @@ static void handle(char **args, int count, Reply *r) {
     const char *arg = count > 2 ? args[2] : "";
     snprintf(r->status, sizeof r->status, "ok");
     rt.art = has_cap("art");
+#ifdef WEATHER_INTEGRATED
+    /* Publish harmless JPEGs even when an older firmware has not written its
+     * caps file yet. Firmware without art support ignores them. */
+    if (!rt.art) weather_log("Art", "capability not advertised; publishing fallback");
+    rt.art = 1;
+#endif
     if (!strcmp(op, "menu")) {
         reopen_refresh();
         page_menu(r);
