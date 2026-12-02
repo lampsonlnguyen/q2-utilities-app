@@ -3,6 +3,8 @@
 #define _GNU_SOURCE
 #endif
 #include "browse.h"
+void weather_browse_reply(int fd, const char *request);
+void weather_browse_tick(void);
 #include <errno.h>
 #include <dirent.h>
 #include <stdlib.h>
@@ -464,6 +466,9 @@ static void reply(int fd)
     if (strncmp(request, "Q2SPOT/1\n", 9) ||
         q2_sscanf(request + 9, "%23[0-9]\t%23[^\t\r\n]", id, op) != 2)
         return;
+    if (!strcmp(op,"weather") || !strncmp(op,"weather-",8) || !strcmp(op,"search")) {
+        weather_browse_reply(fd, request); return;
+    }
     FILE *out = fdopen(dup(fd), "w");
     if (!out) return;
     if (!strcmp(op, "menu")) {
@@ -471,6 +476,7 @@ static void reply(int fd)
         for (unsigned i = 0; i < sizeof tools / sizeof tools[0]; ++i) {
             row(out,"screen",tools[i].uri,tools[i].title,"","");
         }
+        row(out,"list","weather","Weather","","");
         row(out,"list","sound","Ringtone Editor","","");
     } else if(!strcmp(op,"timer")) {
         header(out,id,"","");
@@ -522,6 +528,7 @@ int menu_serve(void)
     }
     while (!stopped) {
         alarm_poll();
+        weather_browse_tick();
         struct pollfd waitfd={.fd=fd,.events=POLLIN};
         if(poll(&waitfd,1,250)<=0) continue;
         int client = accept(fd, NULL, NULL);

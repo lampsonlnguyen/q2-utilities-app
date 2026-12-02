@@ -3,9 +3,10 @@ Q2_CC ?= clang
 Q2_LD ?= ld.lld
 CFLAGS ?= -O2 -Wall -Wextra -Werror
 Q2_FLAGS = --target=mipsel-linux-gnu --sysroot="$(SYSROOT)" -march=mips32r2 -mabi=32 -mfp64 -mnan=2008 -mabs=2008
-Q2_OBJECTS = build/q2/app.o build/q2/platform_q2.o build/q2/browse.o build/q2/crt-q2.o build/q2/q2pod_scheme.o build/q2/worldclock.o build/q2/extra_tools.o build/q2/metronome_audio.o build/q2/calendar_vault.o build/q2/calendar_cache.o build/q2/calendar_http.o build/q2/calendar_pair.o build/q2/calendar_sync.o
+Q2_OBJECTS = build/q2/weather_browse.o build/q2/weather.o build/q2/http.o build/q2/art.o build/q2/app.o build/q2/platform_q2.o build/q2/browse.o build/q2/crt-q2.o build/q2/q2pod_scheme.o build/q2/worldclock.o build/q2/extra_tools.o build/q2/metronome_audio.o build/q2/calendar_vault.o build/q2/calendar_cache.o build/q2/calendar_http.o build/q2/calendar_pair.o build/q2/calendar_sync.o
 CARD = dist/.utilities-app
 ICONS = $(CARD)/icon.png $(CARD)/icon-40.png $(CARD)/pane.png
+WEATHER_ICONS = $(addprefix $(CARD)/weather/icons/,$(addsuffix .jpg,cloudy drizzle fog overcast partly rain showers snow snowshowers sunny thunder))
 
 all: dist/.utilities-app.zip
 
@@ -21,13 +22,13 @@ check-sysroot:
 
 build/q2/%.o: src/%.c src/app.h src/font.h src/stopwatch_digits.h src/q2pod_scheme.h src/worldclock.h src/extra_tools.h src/utility_icons.h src/browse.h | check-sysroot
 	mkdir -p $(@D)
-	$(Q2_CC) $(Q2_FLAGS) $(CFLAGS) -DMETRO_AUDIO -std=gnu11 -c $< -o $@
+	$(Q2_CC) $(Q2_FLAGS) $(CFLAGS) -DMETRO_AUDIO -D_GNU_SOURCE -std=gnu11 -c $< -o $@
 
 $(CARD)/q2-utilities-app: $(Q2_OBJECTS)
 	mkdir -p $(@D)
 	$(Q2_LD) -m elf32ltsmip -e __start --dynamic-linker /lib/ld-linux-mipsn8.so.1 \
 		--image-base=0x400000 -z noexecstack --hash-style=sysv -s -o $@ $^ \
-		"$(SYSROOT)/lib/libc.so.6" "$(SYSROOT)/lib/libgcc_s.so.1" "$(SYSROOT)/lib/libpthread.so.0" "$(SYSROOT)/lib/libasound.so.2" "$(SYSROOT)/lib/libcurl.so.4" "$(SYSROOT)/lib/ld-linux-mipsn8.so.1"
+		"$(SYSROOT)/lib/libc.so.6" "$(SYSROOT)/lib/libm.so.6" "$(SYSROOT)/lib/libgcc_s.so.1" "$(SYSROOT)/lib/libpthread.so.0" "$(SYSROOT)/lib/libasound.so.2" "$(SYSROOT)/lib/libcurl.so.4" "$(SYSROOT)/lib/ld-linux-mipsn8.so.1"
 
 $(CARD)/q2app: q2app
 	mkdir -p $(@D)
@@ -41,8 +42,8 @@ $(CARD)/run: run
 $(ICONS) &: tools/icons.py
 	python3 tools/icons.py $(CARD)
 
-dist/.utilities-app.zip: $(CARD)/q2-utilities-app $(CARD)/q2app $(CARD)/run $(ICONS)
-	cd dist && rm -f .utilities-app.zip && zip -q .utilities-app.zip .utilities-app/q2app .utilities-app/q2-utilities-app .utilities-app/run .utilities-app/icon.png .utilities-app/icon-40.png .utilities-app/pane.png
+dist/.utilities-app.zip: $(CARD)/q2-utilities-app $(CARD)/q2app $(CARD)/run $(ICONS) $(WEATHER_ICONS)
+	cd dist && rm -f .utilities-app.zip && zip -q .utilities-app.zip .utilities-app/q2app .utilities-app/q2-utilities-app .utilities-app/run .utilities-app/icon.png .utilities-app/icon-40.png .utilities-app/pane.png .utilities-app/weather/icons/*.jpg
 
 build/host/check: tests/check.c src/app.c src/q2pod_scheme.c src/worldclock.c src/extra_tools.c src/app.h src/q2pod_scheme.h src/worldclock.h src/extra_tools.h src/utility_icons.h src/font.h src/stopwatch_digits.h
 	mkdir -p $(@D)
@@ -60,7 +61,7 @@ build/host/test_extra_tools: tests/test_extra_tools.c src/extra_tools.c src/extr
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_extra_tools.c src/extra_tools.c
 
-check: build/host/check build/host/test_scheme build/host/test_worldclock build/host/test_extra_tools
+check: weather-check build/host/check build/host/test_scheme build/host/test_worldclock build/host/test_extra_tools
 	./build/host/check
 	./build/host/test_scheme
 	./build/host/test_worldclock
@@ -76,3 +77,26 @@ clean:
 src/worldclock_data.inc: tools/gen_worldclock.py
 	python3 $<
 build/q2/worldclock.o build/host/check build/host/test_worldclock: src/worldclock_data.inc
+
+$(WEATHER_ICONS) &: tools/weather_icons.py
+	mkdir -p $(CARD)/weather/icons
+	python3 tools/weather_icons.py $(CARD)/weather/icons
+
+build/host/weather-pages: src/weather_browse.c src/weather.c src/http.c src/art.c src/weather.h src/http.h src/art.h
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -std=gnu11 -DHOST -o $@ src/weather_browse.c src/weather.c src/http.c src/art.c -lcurl -lm -lpthread
+build/host/test_weather: src/weather.c tests/test_weather.c
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -std=gnu11 -o $@ $^ -lm
+build/host/test_http: src/http.c tests/test_http.c
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -std=gnu11 -DHOST -o $@ $^ -lm
+build/host/test_art: src/art.c tests/test_art.c
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -std=gnu11 -DHOST -o $@ $^
+weather-check: build/host/weather-pages build/host/test_weather build/host/test_http build/host/test_art
+	./build/host/test_weather
+	./build/host/test_http
+	./build/host/test_art
+	python3 -I tests/test_pages.py build/host/weather-pages
+.PHONY: weather-check

@@ -147,3 +147,7 @@ git push origin v1.0.1
 Once the build and package checks pass, Actions creates the release and attaches **.utilities-app.zip** directly. Re-running the tag build replaces that release's ZIP. Branch pushes and manual branch builds only save Actions artifacts.
 
 CI downloads the official Shanling V1.36 ZIP from its published Google Drive link, verifies the SHA-256 in `tools/mksysroot.sh`, and caches the extracted build sysroot. Firmware files are not included in the release ZIP.
+
+## Weather
+
+Utilities incorporates the Q2 Weather engine directly, including current conditions, seven-day forecasts, manual and automatic home location, saved city, Celsius/Fahrenheit, offline cache, Open-Meteo/MET Norway and geolocation/geocoding fallbacks. Weather is a native card page. No standalone Weather installation is needed. Existing users can copy `state`, `units`, and `manual-home` from `.weather/` to `.utilities-app/weather/` before removing the old card. Weather sources retain their original MIT SPDX notices. Forecasts: Open-Meteo and MET Norway (CC BY 4.0); place search: Open-Meteo and OpenStreetMap (ODbL).
