@@ -18,7 +18,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld make gcc python3 python3-venv zip unzip file squashfs-tools curl binutils libasound2-dev libcurl4-openssl-dev
+          sudo apt-get install -y clang lld make gcc python3 python3-venv python3-pil zip unzip file squashfs-tools curl binutils libasound2-dev libcurl4-openssl-dev
       - uses: actions/cache@v5
         id: sysroot
         with:
@@ -41,7 +41,7 @@ jobs:
           unzip -t dist/.utilities-app.zip
           unzip -p dist/.utilities-app.zip .utilities-app/q2app | grep -Fx 'name=Utilities'
           unzip -p dist/.utilities-app.zip .utilities-app/q2app | grep -Fx 'row=library'
-          test "$(unzip -Z1 dist/.utilities-app.zip | sort)" = "$(printf '%s\n' .utilities-app/q2-utilities-app .utilities-app/q2app .utilities-app/run .utilities-app/icon.png .utilities-app/icon-40.png .utilities-app/pane.png | sort)"
+          test "$(unzip -Z1 dist/.utilities-app.zip | sort)" = "$(printf '%s\n' .utilities-app/q2-utilities-app .utilities-app/q2app .utilities-app/run .utilities-app/icon.png .utilities-app/icon-40.png .utilities-app/pane.png $(printf '.utilities-app/weather/icons/%s.jpg\n' cloudy drizzle fog overcast partly rain showers snow snowshowers sunny thunder) | sort)"
           python3 - <<'PY'
           import struct, zipfile
           with zipfile.ZipFile("dist/.utilities-app.zip") as z:
