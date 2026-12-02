@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 import time
 
 STATE = """Q2W2
@@ -129,7 +130,41 @@ def main(binary):
         app.terminate()
         app.wait(timeout=5)
     wifi_blame(binary)
+    migration(binary)
     print("Weather card app pages passed")
+
+
+def migration(binary):
+    with tempfile.TemporaryDirectory() as root:
+        old = Path(root) / "mnt/mmc/.weather"
+        new = Path(root) / "mnt/mmc/.utilities-app/weather"
+        old.mkdir(parents=True)
+        new.mkdir(parents=True)
+        (Path(root) / "tmp").mkdir()
+        (old / "state").write_text(STATE)
+        (old / "units").write_text("1")
+        (old / "manual-home").write_text("1")
+        sock = f"{root}/tmp/q2-weather.browse.sock"
+        env = dict(os.environ, WEATHER_ROOT=root, WEATHER_NO_NET="1", TZ="UTC")
+        for i in range(2):
+            app = subprocess.Popen([binary], env=env)
+            try:
+                for _ in range(100):
+                    if os.path.exists(sock):
+                        break
+                    time.sleep(0.05)
+                rows = ask(sock, "menu")[2]
+                assert rows[1][2] == "Westminster"
+                assert "72°" in rows[1][3]
+                assert (new / ".migrated").exists()
+                assert (old / "manual-home").exists()
+                if i == 0:
+                    assert (new / "manual-home").exists()
+                    ask(sock, "autohome")
+                assert not (new / "manual-home").exists()
+            finally:
+                app.terminate()
+                app.wait(timeout=5)
 
 
 if __name__ == "__main__":

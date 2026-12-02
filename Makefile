@@ -22,7 +22,7 @@ check-sysroot:
 
 build/q2/%.o: src/%.c src/app.h src/font.h src/stopwatch_digits.h src/q2pod_scheme.h src/worldclock.h src/extra_tools.h src/utility_icons.h src/browse.h | check-sysroot
 	mkdir -p $(@D)
-	$(Q2_CC) $(Q2_FLAGS) $(CFLAGS) -DMETRO_AUDIO -D_GNU_SOURCE -std=gnu11 -c $< -o $@
+	$(Q2_CC) $(Q2_FLAGS) $(CFLAGS) -DMETRO_AUDIO $(WEATHER_CPPFLAGS) -std=gnu11 -c $< -o $@
 
 $(CARD)/q2-utilities-app: $(Q2_OBJECTS)
 	mkdir -p $(@D)
@@ -100,3 +100,5 @@ weather-check: build/host/weather-pages build/host/test_weather build/host/test_
 	./build/host/test_art
 	python3 -I tests/test_pages.py build/host/weather-pages
 .PHONY: weather-check
+
+build/q2/weather_browse.o build/q2/weather.o build/q2/http.o build/q2/art.o: private WEATHER_CPPFLAGS = -D_GNU_SOURCE

@@ -55,8 +55,8 @@ static Runtime rt;
 /* A path as the Q2 has it; on a computer (the host checks) under $WEATHER_ROOT. */
 #ifdef HOST
 static const char *R(const char *path) {
-    static char buf[4][512];
-    static int at;
+    static _Thread_local char buf[4][512];
+    static _Thread_local int at;
     const char *root = getenv("WEATHER_ROOT");
     if (!root) return path;
     at = (at + 1) % 4;
@@ -140,6 +140,41 @@ static void row(Reply *reply, const char *kind, const char *uri, const char *tit
 
 static void info(Reply *reply, const char *title, const char *subtitle) {
     row(reply, "info", "", title, subtitle, "");
+}
+
+/* Import once, without deleting the old card or overwriting new settings.
+ * A marker prevents resurrecting a manually cleared home city on restart. */
+static void migrate_weather(void) {
+    const char *marker = "/mnt/mmc/.utilities-app/weather/.migrated";
+    if (access(R(marker), F_OK) == 0) return;
+    const char *old[] = {"/mnt/mmc/.weather/state", "/mnt/mmc/.weather/units",
+                         "/mnt/mmc/.weather/manual-home"};
+    const char *dest[] = {STATE_PATH, UNITS_PATH, MANUAL_HOME_PATH};
+    const char *temp[] = {STATE_TEMP, UNITS_TEMP,
+                           "/mnt/mmc/.utilities-app/weather/manual-home.tmp"};
+    (void)mkdir(R("/mnt/mmc/.utilities-app/weather"), 0755);
+    for (int i = 0; i < 3; i++) {
+        if (access(R(dest[i]), F_OK) == 0) continue;
+        FILE *in = fopen(R(old[i]), "rb");
+        if (!in) { if (errno != ENOENT) return; continue; }
+        FILE *out = fopen(R(temp[i]), "wb");
+        if (!out) { fclose(in); return; }
+        char buf[2048];
+        size_t n;
+        int ok = 1;
+        while ((n = fread(buf, 1, sizeof buf, in)) > 0)
+            if (fwrite(buf, 1, n, out) != n) { ok = 0; break; }
+        if (ferror(in)) ok = 0;
+        fclose(in);
+        if (fflush(out) || fsync(fileno(out))) ok = 0;
+        if (fclose(out)) ok = 0;
+        if (!ok || rename(R(temp[i]), R(dest[i]))) {
+            unlink(R(temp[i]));
+            return;
+        }
+    }
+    FILE *f = fopen(R(marker), "wb");
+    if (f) fclose(f);
 }
 
 static int load_state(void) {
@@ -767,6 +802,7 @@ int main(void) {
     signal(SIGTERM, stop_server);
     signal(SIGPIPE, SIG_IGN);
     weather_init(&rt.app);
+    migrate_weather();
     load_state();
     rt.units_f = load_units();
     weather_art_init();
@@ -818,9 +854,11 @@ void weather_browse_reply(int fd, const char *request) {
     if (!initialized) {
         initialized = 1;
         weather_init(&rt.app);
+    migrate_weather();
         load_state(); rt.units_f = load_units(); weather_art_init();
         refresh(); last_try = retry_at = time(NULL);
     }
+    if (time(NULL) - weather_last > 60) retries = 0;
     weather_last = time(NULL);
     answer_request(fd, request);
 }
