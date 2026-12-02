@@ -116,9 +116,9 @@ jobs:
             gh release upload "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" --clobber
           elif [[ -f "docs/releases/$RELEASE_TAG.md" ]]; then
             gh release create "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" \
-              --verify-tag --prerelease --title "Utilities $RELEASE_TAG" \
+              --verify-tag --latest --title "Utilities $RELEASE_TAG" \
               --notes-file "docs/releases/$RELEASE_TAG.md"
           else
             gh release create "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" \
-              --verify-tag --prerelease --generate-notes --title "Utilities $RELEASE_TAG"
+              --verify-tag --latest --generate-notes --title "Utilities $RELEASE_TAG"
           fi
