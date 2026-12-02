@@ -525,7 +525,20 @@ static void make_layout(const struct app *app, struct layout *layout)
             for(int i=2;i<count;i++)
                 button(layout,10+(i-2)*91,secondary_y,83,42,i,
                        extra_button_label(&app->extra,kind,i));
-        } else if(kind==TOOL_CONVERTER || kind==TOOL_ENGINEERING) {
+        } else if(kind==TOOL_CONVERTER) {
+            const ConverterState *s=&app->extra.converter;
+            char label[40];
+            button(layout,10,118,174,34,0,converter_category(s));
+            button(layout,191,118,174,34,1,"Swap");
+            snprintf(label,sizeof label,"From: %s",converter_unit(s,false));
+            button(layout,10,155,174,34,2,label);
+            snprintf(label,sizeof label,"To: %s",converter_unit(s,true));
+            button(layout,191,155,174,34,3,label);
+            static const int keys[]={11,12,13,17,8,9,10,16,5,6,7,15,4,14};
+            for(int i=0;i<14;i++)
+                button(layout,10+(i%4)*90,192+(i/4)*31,85,28,keys[i],
+                       extra_button_label(&app->extra,kind,keys[i]));
+        } else if(kind==TOOL_ENGINEERING) {
             for(int i=0;i<2;i++)
                 button(layout,14+i*178,primary_y,168,46,i,
                        extra_button_label(&app->extra,kind,i));
@@ -2195,12 +2208,10 @@ static void tool_hero(struct app *app,uint32_t *pixels,unsigned stride,
         break;
     }
     case TOOL_CONVERTER: {
-        small_centered(pixels,stride,34,"FROM",MUTED);
-        large_centered(pixels,stride,53,a,2,INK);
-        fill(pixels,stride,32,102,WIDTH-64,2,SCHEME.fill);
-        small_centered(pixels,stride,112,"CONVERTED VALUE",MUTED);
+        draw_text_fitted(pixels,stride,14,36,WIDTH-28,a,INK);
+        fill(pixels,stride,14,64,WIDTH-28,1,SCHEME.fill);
         const char *converted=(b[0]=='=' && b[1]==' ')?b+2:b;
-        large_centered(pixels,stride,135,converted,2,ACCENT);
+        large_centered(pixels,stride,75,converted,2,ACCENT);
         break;
     }
     case TOOL_RANDOM: {
@@ -2805,7 +2816,7 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
              * secondary strips. Fit those labels without clipping. */
             int label_x=item->x+(item->w-text_width(item->label))/2;
             if(label_x<item->x+4)label_x=item->x+4;
-            if(tool && item->y>=250)
+            if(tool && item->y>=250 && app->screen!=CONVERTER)
                 small_line(pixels,stride,item->x+3,
                            item->y+(item->h-15)/2,item->w-6,
                            item->label,color);

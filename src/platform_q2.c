@@ -286,7 +286,7 @@ int main(int argc, char **argv)
                     if(ok&&save) app.quit=true;
                 }
                 if (uri && (app.screen == HOME ||
-                            (selected == METRONOME && app.screen != METRONOME)))
+                            ((selected == METRONOME || selected == CONVERTER) && app.screen != selected)))
                     app.quit = true;
             }
         }

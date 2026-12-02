@@ -49,7 +49,9 @@ void extra_init(ExtraTools *s, const char *task_path) {
     s->metro.beats_per_bar=4;
     s->countdown.remaining_ms=5*MINUTE_MS;
     s->countdown.preset_ms=5*MINUTE_MS;
-    s->converter.input=10;
+    strcpy(s->converter.entry,"10");
+    s->converter.to=1;
+    s->converter.fresh=true;
     s->random.seed=(uint32_t)time(NULL)^0x9e3779b9u;
     if(!s->random.seed)s->random.seed=1;
     s->random.lo=1;s->random.hi=100;s->random.result=0;
@@ -269,16 +271,77 @@ static void countdown_action(CountdownState *s,int code,int64_t now) {
         s->preset_ms=s->remaining_ms;
     }
 }
+/* Base SI units; temperature uses an affine transform to Kelvin.
+ * US and Imperial volumes are deliberately labeled separately. */
+typedef struct { const char *name; double scale, offset; } Unit;
+#define U(n,s) {n,s,0}
+static const Unit length[]={U("km",1000),U("mi",1609.344),U("m",1),U("cm",.01),U("mm",.001),U("in",.0254),U("ft",.3048),U("yd",.9144),U("nmi",1852)};
+static const Unit mass[]={U("kg",1),U("lb",.45359237),U("g",.001),U("mg",.000001),U("oz",.028349523125),U("t",1000),U("st",6.35029318)};
+static const Unit temp[]={{"C",1,273.15},{"F",5.0/9,273.15-32*5.0/9},{"K",1,0}};
+static const Unit speed[]={U("km/h",1.0/3.6),U("mph",.44704),U("m/s",1),U("knot",1852.0/3600)};
+static const Unit area[]={U("m2",1),U("ft2",.09290304),U("cm2",.0001),U("km2",1000000),U("ha",10000),U("acre",4046.8564224),U("in2",.00064516),U("mi2",2589988.110336)};
+static const Unit volume[]={U("L",1),U("US gal",3.785411784),U("mL",.001),U("US cup",.2365882365),U("US fl oz",.0295735295625),U("US tbsp",.01478676478125),U("US tsp",.00492892159375),U("Imp gal",4.54609),U("Imp fl oz",.0284130625)};
+static const Unit time_units[]={U("s",1),U("min",60),U("h",3600),U("day",86400),U("week",604800),U("ms",.001)};
+static const Unit data[]={U("MB",1000000),U("MiB",1048576),U("B",1),U("kB",1000),U("KiB",1024),U("GB",1000000000),U("GiB",1073741824),U("TB",1000000000000.0),U("TiB",1099511627776.0)};
+static const Unit pressure[]={U("kPa",1000),U("psi",6894.757293168),U("Pa",1),U("bar",100000),U("atm",101325),U("mmHg",133.322387415)};
+static const Unit energy[]={U("J",1),U("kJ",1000),U("kcal",4184),U("Wh",3600),U("kWh",3600000)};
+static const Unit power[]={U("W",1),U("kW",1000),U("hp",745.699871582)};
+#undef U
+#define CAT(n,a) {n,a,(int)(sizeof a/sizeof a[0])}
+static const struct { const char *name; const Unit *units; int count; } categories[]={
+    CAT("Length",length),CAT("Mass",mass),CAT("Temperature",temp),CAT("Speed",speed),
+    CAT("Area",area),CAT("Volume",volume),CAT("Time",time_units),CAT("Data",data),
+    CAT("Pressure",pressure),CAT("Energy",energy),CAT("Power",power)
+};
+#undef CAT
+#define CATEGORY_COUNT ((int)(sizeof categories/sizeof categories[0]))
+const char *converter_category(const ConverterState *s) { return categories[s->kind].name; }
+const char *converter_unit(const ConverterState *s,bool target) {
+    return categories[s->kind].units[target?s->to:s->from].name;
+}
+bool converter_result(const ConverterState *s,double *out) {
+    const Unit *u=categories[s->kind].units;
+    char *end;
+    double value=strtod(s->entry,&end);
+    if(end==s->entry || *end) return false;
+    double base=value*u[s->from].scale+u[s->from].offset;
+    if(s->kind==2 && base<-.000000001) return false;
+    *out=(base-u[s->to].offset)/u[s->to].scale;
+    if(*out<1e-12 && *out>-1e-12) *out=0;
+    return true;
+}
 static void converter_action(ConverterState *s,int code) {
-    if(code==0) {s->kind=(s->kind+1)%6;s->input=10;s->reverse=0;}
-    if(code==1) s->reverse^=1;
-    if(code>=2) {
-        int delta=code==2?-10:code==3?-1:code==4?1:10;
-        s->input+=delta;
-        if(s->kind!=2 && s->input<0)s->input=0;
-        if(s->input>1000000)s->input=1000000;
-        if(s->kind==2 && s->input<(s->reverse?-459.67:-273.15))
-            s->input=s->reverse?-459.67:-273.15;
+    if(code==0) {
+        s->kind=(s->kind+1)%CATEGORY_COUNT;
+        s->from=0;s->to=1;
+    } else if(code==1) {
+        int old=s->from;s->from=s->to;s->to=old;
+    } else if(code==2 || code==3) {
+        int *u=code==2?&s->from:&s->to;
+        *u=(*u+1)%categories[s->kind].count;
+    } else if(code==16) {
+        strcpy(s->entry,"0");s->fresh=true;
+    } else if(code==17) {
+        size_t n=strlen(s->entry);
+        if(n>1)s->entry[n-1]=0;
+        else strcpy(s->entry,"0");
+        if(!strcmp(s->entry,"-"))strcpy(s->entry,"0");
+        s->fresh=false;
+    } else if(code==15) {
+        if(s->entry[0]=='-')memmove(s->entry,s->entry+1,strlen(s->entry));
+        else if(strlen(s->entry)<sizeof s->entry-1) {
+            memmove(s->entry+1,s->entry,strlen(s->entry)+1);s->entry[0]='-';
+        }
+        s->fresh=false;
+    } else if(code>=4 && code<=14) {
+        char ch=code==14?'.':(char)('0'+code-4);
+        if(s->fresh){strcpy(s->entry,"0");s->fresh=false;}
+        size_t n=strlen(s->entry);
+        if(ch=='.' && strchr(s->entry,'.'))return;
+        if(ch!='.' && (!strcmp(s->entry,"0")||!strcmp(s->entry,"-0"))) {
+            s->entry[n-1]=ch;return;
+        }
+        if(n<15){s->entry[n]=ch;s->entry[n+1]=0;}
     }
 }
 static void random_action(RandomState *s,int code) {
@@ -342,7 +405,7 @@ int extra_button_count(ToolKind kind) {
     switch(kind) {
     case TOOL_POMODORO:return 7;
     case TOOL_METRONOME:return 8;
-    case TOOL_CONVERTER:return 6;
+    case TOOL_CONVERTER:return 18;
     case TOOL_RANDOM:return 6;
     case TOOL_COUNTDOWN:return 6;
     case TOOL_DATE:return 5;
@@ -355,7 +418,7 @@ const char *extra_button_label(const ExtraTools *s,ToolKind kind,int code) {
     static const char *const pomo[]={"Start","Reset","Work/Rest","Work -","Work +","Rest -","Rest +"};
     static const char *const metro[]={"Start","BPM -","BPM +","-10 BPM","+10 BPM","Beats","Tap","Sound"};
     static const char *const count[]={"Start","Reset","-1 min","+1 min","-10 sec","+10 sec"};
-    static const char *const conv[]={"Units","Swap","-10","-1","+1","+10"};
+    static const char *const conv[]={"Category","Swap","From","To","0","1","2","3","4","5","6","7","8","9",".","+/-","Clear","Del"};
     static const char *const random[]={"Generate","Mode","Min -","Min +","Max -","Max +"};
     static const char *const date[]={"-30 days","-1 day","+1 day","+30 days","Today"};
     static const char *const eng[]={"Mode","Select","-Small","+Small","-Large","+Large"};
@@ -412,17 +475,13 @@ void extra_display(const ExtraTools *s,ToolKind kind,int64_t now,
         break;
     }
     case TOOL_CONVERTER: {
-        static const char *const from[]={"km","kg","C","km/h","cm","MiB"};
-        static const char *const to[]={"mi","lb","F","mph","in","MB"};
         const ConverterState *q=&s->converter;
-        const double factor[]={0.621371192,2.20462262185,0,0.621371192,
-                               0.3937007874,1.048576};
-        double value=q->input;
-        double result=q->kind==2?(q->reverse?(value-32)*5/9:value*9/5+32):
-                      q->reverse?value/factor[q->kind]:value*factor[q->kind];
-        snprintf(a,na,"%.6g %s",value,q->reverse?to[q->kind]:from[q->kind]);
-        snprintf(b,nb,"= %.6g %s",result,q->reverse?from[q->kind]:to[q->kind]);
-        snprintf(c,nc,"Offline conversion; Units changes type");
+        double result;
+        snprintf(a,na,"%s %s",q->entry,converter_unit(q,false));
+        if(converter_result(q,&result))
+            snprintf(b,nb,"= %.9g %s",result,converter_unit(q,true));
+        else snprintf(b,nb,"Invalid temperature");
+        snprintf(c,nc,"%s",converter_category(q));
         break;
     }
     case TOOL_RANDOM: {

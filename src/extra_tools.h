@@ -30,8 +30,9 @@ typedef struct {
 } CountdownState;
 
 typedef struct {
-    int kind, reverse;
-    double input;
+    int kind, from, to;
+    char entry[24];
+    bool fresh;
 } ConverterState;
 
 typedef struct {
@@ -65,6 +66,9 @@ typedef struct {
     EventCounterState counter;
 } ExtraTools;
 
+const char *converter_category(const ConverterState *s);
+const char *converter_unit(const ConverterState *s, bool target);
+bool converter_result(const ConverterState *s, double *out);
 void extra_init(ExtraTools *tools, const char *task_path);
 void extra_enter(ExtraTools *tools, ToolKind kind, int64_t now);
 void extra_tick(ExtraTools *tools, int64_t now);

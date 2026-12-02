@@ -102,6 +102,29 @@ int main(void) {
     extra_action(&s,TOOL_CONVERTER,0,0,&leap);
     show(&s,TOOL_CONVERTER,0,&leap,a,b,c);
     assert(strstr(a,"kg") && strstr(b,"lb"));
+    /* Decimal keypad, selectable units, swap, and affine temperatures. */
+    extra_action(&s,TOOL_CONVERTER,16,0,&leap);
+    extra_action(&s,TOOL_CONVERTER,5,0,&leap);
+    extra_action(&s,TOOL_CONVERTER,14,0,&leap);
+    extra_action(&s,TOOL_CONVERTER,9,0,&leap);
+    assert(!strcmp(s.converter.entry,"1.5"));
+    double result;
+    assert(converter_result(&s.converter,&result) && result>3.3069 && result<3.3070);
+    extra_action(&s,TOOL_CONVERTER,0,0,&leap);
+    strcpy(s.converter.entry,"-40");
+    assert(converter_result(&s.converter,&result) && result>-40.000001 && result<-39.999999);
+    extra_action(&s,TOOL_CONVERTER,3,0,&leap);
+    assert(converter_result(&s.converter,&result) && result>233.14999 && result<233.15001);
+    strcpy(s.converter.entry,"-274");
+    assert(!converter_result(&s.converter,&result));
+    extra_action(&s,TOOL_CONVERTER,1,0,&leap);
+    strcpy(s.converter.entry,"273.15");
+    assert(converter_result(&s.converter,&result) && result==0);
+    s.converter.kind=5;s.converter.from=1;s.converter.to=0;
+    strcpy(s.converter.entry,"1");
+    assert(converter_result(&s.converter,&result) && result>3.78541 && result<3.78542);
+    s.converter.kind=7;s.converter.from=1;s.converter.to=0;
+    assert(converter_result(&s.converter,&result) && result>1.048575 && result<1.048577);
 
     extra_action(&s,TOOL_RANDOM,0,1000,&leap);
     assert(s.random.result>=1 && s.random.result<=100);

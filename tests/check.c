@@ -292,6 +292,14 @@ static void expanded_utilities(void)
     for(int i=0;i<5;i++) {
         tap(50,43+i*36,9000+i);
         assert(app.screen==types[i]);
+        if(app.screen==CONVERTER) {
+            tap(320,230,10000); /* Clear */
+            tap(50,260,10001); /* 1 */
+            tap(140,300,10002); /* decimal */
+            tap(140,230,10003); /* 5 */
+            assert(!strcmp(app.extra.converter.entry,"1.5"));
+            app_draw(&app,pixels,HEIGHT,10004,UTC,&today);
+        }
         if(app.screen==EVENT_COUNTER) {
             tap(50,212,10000); /* +1 */
             assert(app.extra.counter.values[0]==1 && !app.extra.counter.save_error);
