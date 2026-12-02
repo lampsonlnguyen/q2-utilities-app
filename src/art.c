@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -56,20 +57,32 @@ unsigned weather_art_key(const char *uri, const char *context) {
     return hash;
 }
 
-void weather_art_init(void) {
-#ifndef HOST
-    (void)mkdir(ART_PATH, 0755);
+/* Use the same copying and hashing path in integration tests, under a scratch root. */
+static int art_path(char *out, size_t cap, const char *path) {
+#ifdef HOST
+    const char *root = getenv("WEATHER_ROOT");
+    if (!root || !*root) return 0;
+#else
+    const char *root = "";
 #endif
+    int n = snprintf(out, cap, "%s%s", root, path);
+    return n >= 0 && (size_t)n < cap;
+}
+
+void weather_art_init(void) {
+    char dir[512];
+    if (art_path(dir, sizeof dir, ART_PATH)) (void)mkdir(dir, 0755);
 }
 
 /* The row's cover, copied whole from the card's icon into Q2 Pod's art folder and renamed into
  * place, so the firmware never reads half a file. The key covers the condition (the context
  * carries its code), so a file already there is the right one and isn't copied again. */
 void weather_art_row(const char *uri, const char *context, int wmo) {
-#ifndef HOST
-    char source[160], target[160], temp[176], buffer[4096];
-    snprintf(source, sizeof source, SOURCE_PATH "/%s.jpg", weather_art_icon(wmo));
-    snprintf(target, sizeof target, ART_PATH "/%08x.jpg", weather_art_key(uri, context));
+    char source[512], target[512], temp[528], buffer[4096], relative[160];
+    snprintf(relative, sizeof relative, SOURCE_PATH "/%s.jpg", weather_art_icon(wmo));
+    if (!art_path(source, sizeof source, relative)) return;
+    snprintf(relative, sizeof relative, ART_PATH "/%08x.jpg", weather_art_key(uri, context));
+    if (!art_path(target, sizeof target, relative)) return;
     if (!access(target, R_OK)) return;
     snprintf(temp, sizeof temp, "%s.tmp", target);
     FILE *in = fopen(source, "rb");
@@ -87,11 +100,6 @@ void weather_art_row(const char *uri, const char *context, int wmo) {
     if (fclose(out)) ok = 0;
     fclose(in);
     if (!ok || rename(temp, target)) unlink(temp);
-#else
-    (void)uri;
-    (void)context;
-    (void)wmo;
-#endif
 }
 
 void weather_art_cleanup(void) {

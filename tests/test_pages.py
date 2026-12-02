@@ -180,6 +180,13 @@ def firmware_ask(sock, *args):
     return status, message, rows
 
 
+def cover_bytes(base, row):
+    key = 2166136261
+    for byte in (row[1] + "\t" + row[4]).encode():
+        key = ((key ^ byte) * 16777619) & 0xffffffff
+    return (base / "tmp/q2-utilities-app.art" / f"{key:08x}.jpg").read_bytes()
+
+
 def integration(menu_binary, helper_binary):
     # Exercise the actual Utilities menu, the actual proxy, and production
     # namespaced weather operations, not just the legacy host page server.
@@ -189,6 +196,12 @@ def integration(menu_binary, helper_binary):
         data.mkdir(parents=True)
         (base / "tmp").mkdir()
         (data / "state").write_text(STATE)
+        # Real icon copy path, using distinct fixtures to verify row keys and
+        # condition mappings without depending on an image decoder.
+        (data / "icons").mkdir()
+        for name in ("sunny", "partly", "overcast", "fog", "drizzle", "rain", "snow", "showers", "snowshowers", "thunder", "cloudy"):
+            (data / "icons" / (name + ".jpg")).write_bytes(name.encode())
+        (base / "tmp/q2-addon.caps").write_text("art fieldtext\n")
         helper = base / "weather-helper"
         shutil.copy2(helper_binary, helper)
         sock = f"{root}/tmp/q2-utilities-app.browse.sock"
@@ -205,11 +218,16 @@ def integration(menu_binary, helper_binary):
             assert st == "ok", (st, rows)
             assert rows[0][:3] == ["list", "wx-cities", "Find a City"], rows
             assert rows[1][1:3] == ["wx-location", "Westminster"], rows
-            assert rows[1][4] == "0", rows
+            assert rows[1][4] == "0 1", rows
+            assert cover_bytes(base, rows[1]) == b"partly"
             assert rows[-1][:3] == ["action", "wx-refresh", "Update Now"], rows
             st, _, days = firmware_ask(sock, rows[1][1], rows[1][4])
             assert st == "ok" and len(days) == 9, days
             assert days[0][2] == "22° Mostly clear"
+            assert cover_bytes(base, days[0]) == b"partly"
+            assert days[0][1] == "wx-now"
+            assert all(cover_bytes(base, day) for day in days[1:8])
+            assert all(day[1] == "wx-day" for day in days[1:8])
             assert days[8][1] == "wx-refresh"
             assert firmware_ask(sock, "wx-settings")[2][0][1] == "wx-units"
             assert firmware_ask(sock, "wx-units")[0] == "ok"

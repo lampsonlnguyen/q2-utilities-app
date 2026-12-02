@@ -120,16 +120,9 @@ static void row(Reply *reply, const char *kind, const char *uri, const char *tit
     char namespaced[16]; /* firmware lv_t.op and pg.aop are 16 bytes incl. NUL */
 #ifdef WEATHER_INTEGRATED
     if (*uri) {
-        /* New keys also avoid stale artwork left in RAM by previous versions. */
+        /* Keep row URIs and cover keys in the same short namespace. */
         int n = snprintf(namespaced, sizeof namespaced, "wx-%s", uri);
         if (n < 0 || n >= (int)sizeof namespaced) return;
-        if (!strcmp(uri, "location")) {
-            /* Only the slot is needed for text-only rows. */
-            context = context[0] == '1' ? "1" : "0";
-        } else if (!strcmp(uri, "now") || !strcmp(uri, "day")) {
-            /* No existing cover key can match these text-only info rows. */
-            snprintf(namespaced, sizeof namespaced, "wx-text-%s", uri);
-        }
         uri = namespaced;
     }
 #else
@@ -728,10 +721,6 @@ static void handle(char **args, int count, Reply *r) {
     const char *arg = count > 2 ? args[2] : "";
     snprintf(r->status, sizeof r->status, "ok");
     rt.art = has_cap("art");
-#ifdef WEATHER_INTEGRATED
-    /* Nested card artwork is disabled pending physical firmware validation. */
-    rt.art = 0;
-#endif
     if (!strcmp(op, "menu")) {
         reopen_refresh();
         page_menu(r);
