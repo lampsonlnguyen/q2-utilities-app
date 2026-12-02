@@ -18,7 +18,11 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef WEATHER_INTEGRATED
+#define SOCKET_PATH "/tmp/q2-utilities-weather.browse.sock"
+#else
 #define SOCKET_PATH "/tmp/q2-weather.browse.sock"
+#endif
 #define STATE_PATH "/mnt/mmc/.utilities-app/weather/state"
 #define STATE_TEMP "/mnt/mmc/.utilities-app/weather/state.tmp"
 #define MANUAL_HOME_PATH "/mnt/mmc/.utilities-app/weather/manual-home"
@@ -66,19 +70,13 @@ static const char *R(const char *path) {
 #else
 #define R(path) (path)
 #endif
-#ifdef HOST
 static volatile sig_atomic_t stopped;
-#else
-static const int stopped = 0;
-#endif
 static pthread_mutex_t state_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-#ifdef HOST
 static void stop_server(int signo) {
     (void)signo;
     stopped = 1;
 }
-#endif
 
 static int escape(char *dst, size_t cap, const char *src) {
     size_t at = 0;
@@ -120,7 +118,7 @@ static void row(Reply *reply, const char *kind, const char *uri, const char *tit
                 const char *subtitle, const char *context) {
     if (reply->count >= 50) return;
     char namespaced[128];
-#ifndef HOST
+#ifdef WEATHER_INTEGRATED
     if (*uri) { snprintf(namespaced, sizeof namespaced, "weather-%s", uri); uri = namespaced; }
 #else
     (void)namespaced;
@@ -425,7 +423,7 @@ static void degrees(char *out, size_t cap, int celsius) {
 static void cover(const char *uri, char *context, size_t cap, const char *what, int code) {
     snprintf(context, cap, "%s %d", what, code);
     if (rt.art) {
-#ifndef HOST
+#ifdef WEATHER_INTEGRATED
         char key[128];
         snprintf(key, sizeof key, "weather-%s", uri);
         weather_art_row(key, context, code);
@@ -488,7 +486,12 @@ static void page_menu(Reply *r) {
     int pending, error;
     snapshot(&app, &pending, &error);
     char sub[192], temp[16], ctx[32];
+#ifdef WEATHER_INTEGRATED
+    /* Use the native field on nested card pages rather than taking over the title bar. */
+    row(r, "list", "cities", "Find a City", "", "1");
+#else
     row(r, "search", "", "Find a City", "", "");
+#endif
     for (int i = 0; i < Q2_WEATHER_SLOTS; i++) {
         WeatherLocation *l = &app.locations[i];
         const char *where = i ? "Saved City" : manual_home_enabled() ? "Home City" : "My Location";
@@ -774,7 +777,7 @@ static void answer_request(int socket_fd, const char *input) {
         }
     }
     if (fields_count >= 2) {
-#ifndef HOST
+#ifdef WEATHER_INTEGRATED
         if (!strcmp(fields[1], "weather")) fields[1] = "menu";
         else if (!strncmp(fields[1], "weather-", 8)) fields[1] += 8;
 #endif
@@ -791,12 +794,16 @@ static void answer_request(int socket_fd, const char *input) {
     }
 }
 
-#ifdef HOST
 static void answer(int fd) {
     char request[WIRE_MAX + 1]; size_t n = 0; ssize_t got;
+    struct timeval timeout = { .tv_sec = 2 };
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
     while (n < WIRE_MAX && (got = read(fd, request+n, WIRE_MAX-n)) > 0) n += (size_t)got;
     request[n] = 0; answer_request(fd, request); close(fd);
 }
+/* Initialize libcurl before starting any network workers (older Q2 libcurl). */
+extern int curl_global_init(long flags);
 int main(void) {
     signal(SIGINT, stop_server);
     signal(SIGTERM, stop_server);
@@ -806,6 +813,11 @@ int main(void) {
     load_state();
     rt.units_f = load_units();
     weather_art_init();
+    if (curl_global_init(3L) != 0) {
+        weather_log("Service", "curl_global_init failed");
+        return 1;
+    }
+    weather_log("Service", "Weather worker started");
     struct sockaddr_un addr = { 0 };
     addr.sun_family = AF_UNIX;
     snprintf(addr.sun_path, sizeof addr.sun_path, "%s", R(SOCKET_PATH));
@@ -846,28 +858,3 @@ int main(void) {
     return 0;
 }
 
-#else
-static int initialized;
-static time_t weather_last, retry_at;
-static int retries;
-void weather_browse_reply(int fd, const char *request) {
-    if (!initialized) {
-        initialized = 1;
-        weather_init(&rt.app);
-    migrate_weather();
-        load_state(); rt.units_f = load_units(); weather_art_init();
-        refresh(); last_try = retry_at = time(NULL);
-    }
-    if (time(NULL) - weather_last > 60) retries = 0;
-    weather_last = time(NULL);
-    answer_request(fd, request);
-}
-void weather_browse_tick(void) {
-    time_t now = time(NULL);
-    if (!initialized || now-weather_last > 60) return;
-    pthread_mutex_lock(&state_mutex);
-    int again = !rt.pending && rt.error && retries < 3 && now-retry_at >= 10;
-    pthread_mutex_unlock(&state_mutex);
-    if (again) { ++retries; retry_at = last_try = now; refresh(); }
-}
-#endif

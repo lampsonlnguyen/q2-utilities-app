@@ -3,8 +3,7 @@
 #define _GNU_SOURCE
 #endif
 #include "browse.h"
-void weather_browse_reply(int fd, const char *request);
-void weather_browse_tick(void);
+#include "weather_proxy.h"
 #include <errno.h>
 #include <dirent.h>
 #include <stdlib.h>
@@ -520,14 +519,24 @@ int menu_serve(void)
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) return 1;
     struct sockaddr_un addr = { .sun_family = AF_UNIX, .sun_path = SOCK };
-    unlink(SOCK);
+#ifdef HOST_TEST
+    const char *root = getenv("WEATHER_ROOT");
+    if (root && snprintf(addr.sun_path, sizeof addr.sun_path, "%s%s", root, SOCK) >= (int)sizeof addr.sun_path) {
+        close(fd); return 1;
+    }
+#endif
+    unlink(addr.sun_path);
     if (bind(fd, (struct sockaddr *)&addr, sizeof addr) || listen(fd, 4)) {
         close(fd);
-        unlink(SOCK);
+        unlink(addr.sun_path);
         return 1;
     }
     while (!stopped) {
+ #ifdef HOST_TEST
+        if (!getenv("WEATHER_ROOT")) alarm_poll();
+ #else
         alarm_poll();
+ #endif
         weather_browse_tick();
         struct pollfd waitfd={.fd=fd,.events=POLLIN};
         if(poll(&waitfd,1,250)<=0) continue;
@@ -539,7 +548,8 @@ int menu_serve(void)
         reply(client);
         close(client);
     }
+    weather_browse_stop();
     close(fd);
-    unlink(SOCK);
+    unlink(addr.sun_path);
     return 0;
 }

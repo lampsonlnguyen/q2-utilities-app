@@ -3,7 +3,8 @@ Q2_CC ?= clang
 Q2_LD ?= ld.lld
 CFLAGS ?= -O2 -Wall -Wextra -Werror
 Q2_FLAGS = --target=mipsel-linux-gnu --sysroot="$(SYSROOT)" -march=mips32r2 -mabi=32 -mfp64 -mnan=2008 -mabs=2008
-Q2_OBJECTS = build/q2/weather_browse.o build/q2/weather.o build/q2/http.o build/q2/art.o build/q2/app.o build/q2/platform_q2.o build/q2/browse.o build/q2/crt-q2.o build/q2/q2pod_scheme.o build/q2/worldclock.o build/q2/extra_tools.o build/q2/metronome_audio.o build/q2/calendar_vault.o build/q2/calendar_cache.o build/q2/calendar_http.o build/q2/calendar_pair.o build/q2/calendar_sync.o
+WEATHER_OBJECTS = build/q2/weather_browse.o build/q2/weather.o build/q2/http.o build/q2/art.o build/q2/crt-q2.o
+Q2_OBJECTS = build/q2/weather_proxy.o build/q2/app.o build/q2/platform_q2.o build/q2/browse.o build/q2/crt-q2.o build/q2/q2pod_scheme.o build/q2/worldclock.o build/q2/extra_tools.o build/q2/metronome_audio.o build/q2/calendar_vault.o build/q2/calendar_cache.o build/q2/calendar_http.o build/q2/calendar_pair.o build/q2/calendar_sync.o
 CARD = dist/.utilities-app
 ICONS = $(CARD)/icon.png $(CARD)/icon-40.png $(CARD)/pane.png
 WEATHER_ICONS = $(addprefix $(CARD)/weather/icons/,$(addsuffix .jpg,cloudy drizzle fog overcast partly rain showers snow snowshowers sunny thunder))
@@ -30,6 +31,12 @@ $(CARD)/q2-utilities-app: $(Q2_OBJECTS)
 		--image-base=0x400000 -z noexecstack --hash-style=sysv -s -o $@ $^ \
 		"$(SYSROOT)/lib/libc.so.6" "$(SYSROOT)/lib/libm.so.6" "$(SYSROOT)/lib/libgcc_s.so.1" "$(SYSROOT)/lib/libpthread.so.0" "$(SYSROOT)/lib/libasound.so.2" "$(SYSROOT)/lib/libcurl.so.4" "$(SYSROOT)/lib/ld-linux-mipsn8.so.1"
 
+$(CARD)/q2-utilities-weather: $(WEATHER_OBJECTS)
+	mkdir -p $(@D)
+	$(Q2_LD) -m elf32ltsmip -e __start --dynamic-linker /lib/ld-linux-mipsn8.so.1 \
+		--image-base=0x400000 -z noexecstack --hash-style=sysv --build-id=none -s -o $@ $^ \
+		"$(SYSROOT)/lib/libc.so.6" "$(SYSROOT)/lib/libm.so.6" "$(SYSROOT)/lib/libpthread.so.0" "$(SYSROOT)/lib/libgcc_s.so.1" "$(SYSROOT)/lib/libcurl.so.4" "$(SYSROOT)/lib/ld-linux-mipsn8.so.1"
+
 $(CARD)/q2app: q2app
 	mkdir -p $(@D)
 	cp $< $@
@@ -42,8 +49,8 @@ $(CARD)/run: run
 $(ICONS) &: tools/icons.py
 	python3 tools/icons.py $(CARD)
 
-dist/.utilities-app.zip: $(CARD)/q2-utilities-app $(CARD)/q2app $(CARD)/run $(ICONS) $(WEATHER_ICONS)
-	cd dist && rm -f .utilities-app.zip && zip -q .utilities-app.zip .utilities-app/q2app .utilities-app/q2-utilities-app .utilities-app/run .utilities-app/icon.png .utilities-app/icon-40.png .utilities-app/pane.png .utilities-app/weather/icons/*.jpg
+dist/.utilities-app.zip: $(CARD)/q2-utilities-app $(CARD)/q2-utilities-weather $(CARD)/q2app $(CARD)/run $(ICONS) $(WEATHER_ICONS)
+	cd dist && rm -f .utilities-app.zip && zip -q .utilities-app.zip .utilities-app/q2app .utilities-app/q2-utilities-app .utilities-app/q2-utilities-weather .utilities-app/run .utilities-app/icon.png .utilities-app/icon-40.png .utilities-app/pane.png .utilities-app/weather/icons/*.jpg
 
 build/host/check: tests/check.c src/app.c src/q2pod_scheme.c src/worldclock.c src/extra_tools.c src/app.h src/q2pod_scheme.h src/worldclock.h src/extra_tools.h src/utility_icons.h src/font.h src/stopwatch_digits.h
 	mkdir -p $(@D)
@@ -94,11 +101,21 @@ build/host/test_http: src/http.c tests/test_http.c
 build/host/test_art: src/art.c tests/test_art.c
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -std=gnu11 -DHOST -o $@ $^
-weather-check: build/host/weather-pages build/host/test_weather build/host/test_http build/host/test_art
+weather-check: build/host/weather-pages build/host/weather-integrated build/host/utilities-menu build/host/test_weather build/host/test_http build/host/test_art
 	./build/host/test_weather
 	./build/host/test_http
 	./build/host/test_art
-	python3 -I tests/test_pages.py build/host/weather-pages
+	python3 -I tests/test_pages.py build/host/weather-pages build/host/utilities-menu build/host/weather-integrated
 .PHONY: weather-check
 
-build/q2/weather_browse.o build/q2/weather.o build/q2/http.o build/q2/art.o: private WEATHER_CPPFLAGS = -D_GNU_SOURCE
+build/q2/weather_browse.o build/q2/weather.o build/q2/http.o build/q2/art.o: private WEATHER_CPPFLAGS = -D_GNU_SOURCE -DWEATHER_INTEGRATED
+build/q2/weather_browse.o build/q2/weather.o build/q2/http.o build/q2/art.o: src/weather.h src/http.h src/art.h
+build/q2/weather_proxy.o build/q2/browse.o: src/weather_proxy.h
+
+build/host/weather-integrated: src/weather_browse.c src/weather.c src/http.c src/art.c src/weather.h src/http.h src/art.h
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -std=gnu11 -DHOST -DWEATHER_INTEGRATED -o $@ src/weather_browse.c src/weather.c src/http.c src/art.c -lcurl -lm -lpthread
+
+build/host/utilities-menu: tests/menu_main.c src/browse.c src/weather_proxy.c src/weather_proxy.h src/browse.h src/app.h
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -std=gnu11 -DHOST_TEST -Isrc -o $@ tests/menu_main.c src/browse.c src/weather_proxy.c

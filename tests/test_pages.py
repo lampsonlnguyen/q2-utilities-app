@@ -10,6 +10,8 @@ import socket
 import subprocess
 import sys
 import tempfile
+import signal
+import shutil
 from pathlib import Path
 import time
 
@@ -167,5 +169,62 @@ def migration(binary):
                 app.wait(timeout=5)
 
 
+def integration(menu_binary, helper_binary):
+    # Exercise the actual Utilities menu, the actual proxy, and production
+    # namespaced weather operations, not just the legacy host page server.
+    with tempfile.TemporaryDirectory(prefix="q2-util-") as root:
+        base = Path(root)
+        data = base / "mnt/mmc/.utilities-app/weather"
+        data.mkdir(parents=True)
+        (base / "tmp").mkdir()
+        (data / "state").write_text(STATE)
+        helper = base / "weather-helper"
+        shutil.copy2(helper_binary, helper)
+        sock = f"{root}/tmp/q2-utilities-app.browse.sock"
+        env = dict(os.environ, WEATHER_ROOT=root, WEATHER_HELPER=str(helper),
+                   WEATHER_NO_NET="1", TZ="UTC")
+        app = subprocess.Popen([menu_binary], env=env)
+        try:
+            for _ in range(100):
+                if os.path.exists(sock):
+                    break
+                time.sleep(0.05)
+            assert any(r[:3] == ["list", "weather", "Weather"] for r in ask(sock, "menu")[2])
+            st, _, rows = ask(sock, "weather")
+            assert st == "ok", (st, rows)
+            assert rows[0][:3] == ["list", "weather-cities", "Find a City"], rows
+            assert rows[1][1:3] == ["weather-location", "Westminster"], rows
+            st, _, days = ask(sock, "weather-location", rows[1][4])
+            assert st == "ok" and len(days) == 9, days
+            assert days[0][2] == "22° Mostly clear"
+            assert days[8][1] == "weather-refresh"
+            assert ask(sock, "weather-settings")[2][0][1] == "weather-units"
+            assert ask(sock, "weather-units")[0] == "ok"
+            assert ask(sock, "weather-settings")[2][0][3] == "Fahrenheit"
+            assert ask(sock, "weather-cities", "1")[2][0][1] == "weather-cities"
+            # Remove executable, kill the worker, and verify the parent
+            # handles both an abnormal exit and a failed restart.
+            children = Path(f"/proc/{app.pid}/task/{app.pid}/children")
+            pids = children.read_text().split()
+            assert len(pids) == 1, pids
+            helper.unlink()
+            os.kill(int(pids[0]), signal.SIGKILL)
+            for _ in range(100):
+                if not children.read_text().strip():
+                    break
+                time.sleep(0.05)
+            assert ask(sock, "weather")[0] == "error"
+            assert ask(sock, "menu")[0] == "ok" and app.poll() is None
+            shutil.copy2(helper_binary, helper)
+            assert ask(sock, "weather")[0] == "ok"
+            assert ask(sock, "weather-settings")[2][0][3] == "Fahrenheit"
+        finally:
+            app.terminate()
+            app.wait(timeout=5)
+    print("Utilities Weather routing, persistence and worker crash recovery passed")
+
+
 if __name__ == "__main__":
     main(sys.argv[1])
+    if len(sys.argv) == 4:
+        integration(sys.argv[2], sys.argv[3])
