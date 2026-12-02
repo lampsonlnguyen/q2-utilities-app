@@ -169,6 +169,17 @@ def migration(binary):
                 app.wait(timeout=5)
 
 
+def firmware_ask(sock, *args):
+    # Firmware addon.c stores list and action operations in char[16].
+    # Model that exact truncation, and check every emitted actionable URI.
+    wire = (args[0].encode()[:15].decode(), *args[1:])
+    status, message, rows = ask(sock, *wire)
+    for row in rows:
+        if row[0] in ("list", "action", "field", "sort", "screen"):
+            assert len(row[1].encode()) <= 15, row
+    return status, message, rows
+
+
 def integration(menu_binary, helper_binary):
     # Exercise the actual Utilities menu, the actual proxy, and production
     # namespaced weather operations, not just the legacy host page server.
@@ -189,21 +200,21 @@ def integration(menu_binary, helper_binary):
                 if os.path.exists(sock):
                     break
                 time.sleep(0.05)
-            assert any(r[:3] == ["list", "weather", "Weather"] for r in ask(sock, "menu")[2])
-            st, _, rows = ask(sock, "weather")
+            assert any(r[:3] == ["list", "weather", "Weather"] for r in firmware_ask(sock, "menu")[2])
+            st, _, rows = firmware_ask(sock, "weather")
             assert st == "ok", (st, rows)
-            assert rows[0][:3] == ["list", "weather-cities", "Find a City"], rows
-            assert rows[1][1:3] == ["weather-location", "Westminster"], rows
+            assert rows[0][:3] == ["list", "wx-cities", "Find a City"], rows
+            assert rows[1][1:3] == ["wx-location", "Westminster"], rows
             assert rows[1][4] == "0", rows
-            assert rows[-1][:3] == ["action", "weather-refresh", "Update Now"], rows
-            st, _, days = ask(sock, "weather-location", rows[1][4])
+            assert rows[-1][:3] == ["action", "wx-refresh", "Update Now"], rows
+            st, _, days = firmware_ask(sock, rows[1][1], rows[1][4])
             assert st == "ok" and len(days) == 9, days
             assert days[0][2] == "22° Mostly clear"
-            assert days[8][1] == "weather-refresh"
-            assert ask(sock, "weather-settings")[2][0][1] == "weather-units"
-            assert ask(sock, "weather-units")[0] == "ok"
-            assert ask(sock, "weather-settings")[2][0][3] == "Fahrenheit"
-            assert ask(sock, "weather-cities", "1")[2][0][1] == "weather-cities"
+            assert days[8][1] == "wx-refresh"
+            assert firmware_ask(sock, "wx-settings")[2][0][1] == "wx-units"
+            assert firmware_ask(sock, "wx-units")[0] == "ok"
+            assert firmware_ask(sock, "wx-settings")[2][0][3] == "Fahrenheit"
+            assert firmware_ask(sock, "wx-cities", "1")[2][0][1] == "wx-cities"
             # Remove executable, kill the worker, and verify the parent
             # handles both an abnormal exit and a failed restart.
             children = Path(f"/proc/{app.pid}/task/{app.pid}/children")
@@ -215,11 +226,11 @@ def integration(menu_binary, helper_binary):
                 if not children.read_text().strip():
                     break
                 time.sleep(0.05)
-            assert ask(sock, "weather")[0] == "error"
-            assert ask(sock, "menu")[0] == "ok" and app.poll() is None
+            assert firmware_ask(sock, "weather")[0] == "error"
+            assert firmware_ask(sock, "menu")[0] == "ok" and app.poll() is None
             shutil.copy2(helper_binary, helper)
-            assert ask(sock, "weather")[0] == "ok"
-            assert ask(sock, "weather-settings")[2][0][3] == "Fahrenheit"
+            assert firmware_ask(sock, "weather")[0] == "ok"
+            assert firmware_ask(sock, "wx-settings")[2][0][3] == "Fahrenheit"
         finally:
             app.terminate()
             app.wait(timeout=5)

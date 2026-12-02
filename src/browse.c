@@ -465,7 +465,7 @@ static void reply(int fd)
     if (strncmp(request, "Q2SPOT/1\n", 9) ||
         q2_sscanf(request + 9, "%23[0-9]\t%23[^\t\r\n]", id, op) != 2)
         return;
-    if (!strcmp(op,"weather") || !strncmp(op,"weather-",8) || !strcmp(op,"search")) {
+    if (!strcmp(op,"weather") || !strncmp(op,"wx-",3) || !strcmp(op,"search")) {
         weather_browse_reply(fd, request); return;
     }
     FILE *out = fdopen(dup(fd), "w");

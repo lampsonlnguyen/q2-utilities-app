@@ -155,3 +155,5 @@ Utilities incorporates the Q2 Weather engine directly, including current conditi
 ## Monochrome UI glyphs
 
 The framebuffer tools share a 12×12 bitmap icon font in `src/utility_icons.h`. Menu icons, task completion, task actions, Calendar connection/sync actions, World Clock day/night and Ringtone controls use glyphs without image decoding. List glyphs follow the Q2 theme's normal and selected ink. Weather condition glyphs are defined for future framebuffer rendering; native Q2SPOT/1 Weather pages remain text-only because the firmware does not expose a glyph field. The launcher PNGs remain for App Store/Home compatibility.
+
+Weather navigation operations use the compact `wx-` namespace because Q2 Pod stores list and action names in 16-byte buffers (15 usable bytes). Tests model the firmware limit.

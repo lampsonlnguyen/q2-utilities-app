@@ -117,17 +117,18 @@ static int unescape(char *p) {
 static void row(Reply *reply, const char *kind, const char *uri, const char *title,
                 const char *subtitle, const char *context) {
     if (reply->count >= 50) return;
-    char namespaced[128];
+    char namespaced[16]; /* firmware lv_t.op and pg.aop are 16 bytes incl. NUL */
 #ifdef WEATHER_INTEGRATED
     if (*uri) {
         /* New keys also avoid stale artwork left in RAM by previous versions. */
-        snprintf(namespaced, sizeof namespaced, "weather-%s", uri);
+        int n = snprintf(namespaced, sizeof namespaced, "wx-%s", uri);
+        if (n < 0 || n >= (int)sizeof namespaced) return;
         if (!strcmp(uri, "location")) {
             /* Only the slot is needed for text-only rows. */
             context = context[0] == '1' ? "1" : "0";
         } else if (!strcmp(uri, "now") || !strcmp(uri, "day")) {
             /* No existing cover key can match these text-only info rows. */
-            snprintf(namespaced, sizeof namespaced, "weather-text-%s", uri);
+            snprintf(namespaced, sizeof namespaced, "wx-text-%s", uri);
         }
         uri = namespaced;
     }
@@ -436,7 +437,7 @@ static void cover(const char *uri, char *context, size_t cap, const char *what, 
     if (rt.art) {
 #ifdef WEATHER_INTEGRATED
         char key[128];
-        snprintf(key, sizeof key, "weather-%s", uri);
+        snprintf(key, sizeof key, "wx-%s", uri);
         weather_art_row(key, context, code);
 #else
         weather_art_row(uri, context, code);
@@ -799,7 +800,7 @@ static void answer_request(int socket_fd, const char *input) {
     if (fields_count >= 2) {
 #ifdef WEATHER_INTEGRATED
         if (!strcmp(fields[1], "weather")) fields[1] = "menu";
-        else if (!strncmp(fields[1], "weather-", 8)) fields[1] += 8;
+        else if (!strncmp(fields[1], "wx-", 3)) fields[1] += 3;
 #endif
         weather_log("Browse request", fields[1]);
         handle(fields, fields_count, &reply);
