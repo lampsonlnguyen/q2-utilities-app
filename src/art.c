@@ -2,17 +2,12 @@
 #include "art.h"
 
 #include <stdint.h>
-#include <errno.h>
-#include <string.h>
-#include <fcntl.h>
-#include "../build/weather_icons.inc"
 #include <stdio.h>
-#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #define ART_PATH "/tmp/q2-utilities-app.art"
-
+#define SOURCE_PATH "/mnt/mmc/.utilities-app/weather/icons"
 
 const char *weather_art_icon(int wmo) {
     if (wmo == 0) return "sunny";
@@ -61,79 +56,42 @@ unsigned weather_art_key(const char *uri, const char *context) {
     return hash;
 }
 
-/* Use the same copying and hashing path in integration tests, under a scratch root. */
-static int art_path(char *out, size_t cap, const char *path) {
-#ifdef HOST
-    const char *root = getenv("WEATHER_ROOT");
-    if (!root || !*root) return 0;
-#else
-    const char *root = "";
-#endif
-    int n = snprintf(out, cap, "%s%s", root, path);
-    return n >= 0 && (size_t)n < cap;
-}
-
-/* Log failures on the SD card; never require the card to read icon bytes. */
-static void art_note(const char *event, const char *detail, int error) {
-    char path[512];
-    if (!art_path(path, sizeof path, "/mnt/mmc/.utilities-app/weather/weather.log")) return;
-    FILE *f = fopen(path, "a");
-    if (!f) return;
-    fprintf(f, "Art: %s %s (%d)\n", event, detail, error);
-    fclose(f);
-}
-
 void weather_art_init(void) {
-    char dir[512];
-    if (!art_path(dir, sizeof dir, ART_PATH)) return;
-    if (mkdir(dir, 0755) && errno != EEXIST)
-        art_note("mkdir failed", dir, errno);
-    else if (chmod(dir, 0755))
-        art_note("directory chmod failed", dir, errno);
+#ifndef HOST
+    (void)mkdir(ART_PATH, 0755);
+#endif
 }
 
-/* Publish the embedded JPEG atomically at the exact firmware FNV key.
- * Use a fresh key per condition and replace stale or incomplete files. */
+/* The row's cover, copied whole from the card's icon into Q2 Pod's art folder and renamed into
+ * place, so the firmware never reads half a file. The key covers the condition (the context
+ * carries its code), so a file already there is the right one and isn't copied again. */
 void weather_art_row(const char *uri, const char *context, int wmo) {
-    char target[512], temp[544], relative[160];
-    const char *name = weather_art_icon(wmo);
-    const struct embedded_icon *icon = NULL;
-    for (size_t i = 0; i < sizeof embedded_icons / sizeof embedded_icons[0]; ++i)
-        if (!strcmp(name, embedded_icons[i].name)) { icon = &embedded_icons[i]; break; }
-    if (!icon) return;
-    snprintf(relative, sizeof relative, ART_PATH "/%08x.jpg", weather_art_key(uri, context));
-    if (!art_path(target, sizeof target, relative)) return;
-    /* Validate cached bytes, not just file existence. */
-    FILE *old = fopen(target, "rb");
-    if (old) {
-        unsigned char buffer[1024];
-        size_t offset = 0, n;
-        int same = 1;
-        while ((n = fread(buffer, 1, sizeof buffer, old)) > 0) {
-            if (n > icon->size - offset || memcmp(buffer, icon->bytes + offset, n)) {
-                same = 0; break;
-            }
-            offset += n;
-        }
-        if (ferror(old)) same = 0;
-        fclose(old);
-        if (same && offset == icon->size) return;
+#ifndef HOST
+    char source[160], target[160], temp[176], buffer[4096];
+    snprintf(source, sizeof source, SOURCE_PATH "/%s.jpg", weather_art_icon(wmo));
+    snprintf(target, sizeof target, ART_PATH "/%08x.jpg", weather_art_key(uri, context));
+    if (!access(target, R_OK)) return;
+    snprintf(temp, sizeof temp, "%s.tmp", target);
+    FILE *in = fopen(source, "rb");
+    if (!in) return;
+    FILE *out = fopen(temp, "wb");
+    if (!out) {
+        fclose(in);
+        return;
     }
-    snprintf(temp, sizeof temp, "%s.XXXXXX", target);
-    int fd = mkstemp(temp);
-    if (fd < 0) { art_note("create failed", relative, errno); return; }
-    FILE *out = fdopen(fd, "wb");
-    if (!out) { close(fd); unlink(temp); art_note("fdopen failed", relative, errno); return; }
-    int ok = fwrite(icon->bytes, 1, icon->size, out) == icon->size;
-    if (fflush(out)) ok = 0;
-    if (fchmod(fd, 0644)) ok = 0;
+    size_t count;
+    int ok = 1;
+    while ((count = fread(buffer, 1, sizeof buffer, in)) > 0)
+        if (fwrite(buffer, 1, count, out) != count) ok = 0;
+    if (ferror(in)) ok = 0;
     if (fclose(out)) ok = 0;
-    if (!ok || rename(temp, target)) {
-        art_note("publish failed", relative, errno);
-        unlink(temp);
-    } else {
-        art_note("published", relative, 0);
-    }
+    fclose(in);
+    if (!ok || rename(temp, target)) unlink(temp);
+#else
+    (void)uri;
+    (void)context;
+    (void)wmo;
+#endif
 }
 
 void weather_art_cleanup(void) {

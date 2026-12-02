@@ -599,7 +599,7 @@ static void make_layout(const struct app *app, struct layout *layout)
         int start = app->task_page * TASKS_PER_PAGE;
         for (int i = start; i < app->task_count && i < start + TASKS_PER_PAGE; ++i) {
             char label[TASK_LENGTH + 8];
-            snprintf(label, sizeof label, "%s", app->tasks[i].text);
+            snprintf(label, sizeof label, "[%c] %s", app->tasks[i].done ? 'X' : ' ', app->tasks[i].text);
             button(layout, 0, 26 + (i - start) * 32, WIDTH, 32, i, label);
         }
         if (app->task_count < TASK_LIMIT)
@@ -1233,11 +1233,11 @@ static void fill(uint32_t *pixels, unsigned stride, int x, int y, int w, int h, 
     }
 }
 
-/* Shared twelve-pixel monochrome glyphs, tinted by the active theme. */
+/* Twelve-pixel icon font: only 360 bytes of immutable monochrome masks. */
 static void draw_font_icon(uint32_t *pixels,unsigned stride,int x,int y,
                            UtilityIcon icon,uint32_t color)
 {
-    if((unsigned)icon>=ICON_COUNT || x<0 || y<0 || x+12>WIDTH || y+12>HEIGHT)return;
+    if(icon<0||icon>=ICON_COUNT)return;
     for(int row=0;row<12;row++) {
         const uint16_t bits=icon_font_12x12[icon][row];
         for(int col=0;col<12;col++)
@@ -1265,16 +1265,6 @@ static UtilityIcon menu_icon(enum screen item)
     case EVENT_COUNTER:return ICON_COUNTER;
     default:return ICON_TOOLS;
     }
-}
-static UtilityIcon list_icon(const struct app *app,int code)
-{
-    if(app->screen==TODO && code>=0)
-        return app->tasks[code].done ? ICON_DONE : ICON_EMPTY;
-    if(app->screen==TASK_ACTIONS)
-        return code==1 ? ICON_TRASH : app->tasks[app->task_index].done ? ICON_EMPTY : ICON_CHECK;
-    if(app->screen==CAL_SETTINGS)
-        return code==1 ? ICON_LINK : code==3 ? ICON_SYNC : ICON_UNLINK;
-    return menu_icon((enum screen)code);
 }
 static int glyph(unsigned char c)
 {
@@ -1559,9 +1549,7 @@ static void draw_world_clock_row(struct app *app, uint32_t *pixels, unsigned str
     snprintf(label, sizeof label, "%s", left);
     if (SCHEME.caps_rows)
         upper(label);
-    draw_font_icon(pixels,stride,SCHEME.text_x,y1+4,hour>=6 && hour<18?ICON_SUN:ICON_MOON,
-                   selected ? sel_text_color() : INK);
-    draw_text_fitted(pixels, stride, SCHEME.text_x+19, y1, 191, label,
+    draw_text_fitted(pixels, stride, SCHEME.text_x, y1, 210, label,
                      selected ? sel_text_color() : INK);
     /* Time ends at x=312 so the chevron at x=322 never overlaps it. */
     draw_text(pixels, stride, 312 - text_width(time), y1, time,
@@ -2562,11 +2550,8 @@ static void draw_clip(struct app *app,uint32_t *pixels,unsigned stride)
         uint32_t color=i?0x68b4e8:0x30363d;
         if(app->clip_focus==i+3) clip_round(pixels,stride,x-2,251,172,47,13,0x80baff);
         clip_round(pixels,stride,x,253,168,43,11,color);
-        const char *caption=i?"Save MP3":"Preview";
-        uint32_t ink=i?0x122536:0xffffff;
-        int tx=x+(168-text_width(caption)-19)/2;
-        draw_font_icon(pixels,stride,tx,269,i?ICON_SAVE:ICON_PLAY,ink);
-        draw_text(pixels,stride,tx+19,263,caption,ink);
+        if(!i) for(int j=0;j<10;j++) fill(pixels,stride,x+30+j,274-(10-j)/2,1,10-j,0xffffff);
+        centered(pixels,stride,x+(i?0:12),263,168-(i?0:12),i?"Save MP3":"Preview",i?0x122536:0xffffff);
     }
 }
 void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, time_t utc, const struct tm *today)
@@ -2760,12 +2745,11 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
                 upper(full);
             uint32_t color = selected ? sel_text_color() : INK;
             const bool with_icon=app->screen==HOME || app->screen==TIME_GROUP ||
-                                 app->screen==TOOL_GROUP || app->screen==TASK_ACTIONS ||
-                                 app->screen==CAL_SETTINGS || (app->screen==TODO && item->code>=0);
+                                 app->screen==TOOL_GROUP;
             int label_x=SCHEME.text_x;
             if(with_icon) {
-                draw_font_icon(pixels,stride,label_x,item->y+(item->h-12)/2,
-                               list_icon(app,item->code),color);
+                draw_font_icon(pixels,stride,label_x,y+2,
+                               menu_icon((enum screen)item->code),color);
                 label_x+=19;
             }
             /* Task names (up to TASK_LENGTH) end in "..." rather than

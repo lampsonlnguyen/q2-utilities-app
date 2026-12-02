@@ -117,12 +117,19 @@ static int unescape(char *p) {
 static void row(Reply *reply, const char *kind, const char *uri, const char *title,
                 const char *subtitle, const char *context) {
     if (reply->count >= 50) return;
-    char namespaced[16]; /* firmware lv_t.op and pg.aop are 16 bytes incl. NUL */
+    char namespaced[16]; /* Q2 Pod op[16]: 15 bytes plus NUL. */
 #ifdef WEATHER_INTEGRATED
     if (*uri) {
-        /* Keep row URIs and cover keys in the same short namespace. */
+        /* New keys also avoid stale artwork left in RAM by previous versions. */
         int n = snprintf(namespaced, sizeof namespaced, "wx-%s", uri);
         if (n < 0 || n >= (int)sizeof namespaced) return;
+        if (!strcmp(uri, "location")) {
+            /* Only the slot is needed for text-only rows. */
+            context = context[0] == '1' ? "1" : "0";
+        } else if (!strcmp(uri, "now") || !strcmp(uri, "day")) {
+            /* No existing cover key can match these text-only info rows. */
+            snprintf(namespaced, sizeof namespaced, "wx-text-%s", uri);
+        }
         uri = namespaced;
     }
 #else
@@ -522,7 +529,8 @@ static void page_menu(Reply *r) {
     row(r, "list", "settings", "Settings", "", "");
     if (pending) snprintf(r->message, sizeof r->message, "refresh");
 #ifdef WEATHER_INTEGRATED
-    /* Live lists also redraw when covers arrive after the first reply. */
+    /* Avoid live replacement of the first nested list while opening it. */
+    r->message[0] = 0;
     row(r, "action", "refresh", "Update Now", pending ? "Updating..." : "Refresh forecasts", "");
 #endif
 }
@@ -721,10 +729,8 @@ static void handle(char **args, int count, Reply *r) {
     snprintf(r->status, sizeof r->status, "ok");
     rt.art = has_cap("art");
 #ifdef WEATHER_INTEGRATED
-    /* Publish harmless JPEGs even when an older firmware has not written its
-     * caps file yet. Firmware without art support ignores them. */
-    if (!rt.art) weather_log("Art", "capability not advertised; publishing fallback");
-    rt.art = 1;
+    /* Nested card artwork is disabled pending physical firmware validation. */
+    rt.art = 0;
 #endif
     if (!strcmp(op, "menu")) {
         reopen_refresh();

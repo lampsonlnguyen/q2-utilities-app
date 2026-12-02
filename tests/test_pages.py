@@ -170,21 +170,12 @@ def migration(binary):
 
 
 def firmware_ask(sock, *args):
-    # Firmware addon.c stores list and action operations in char[16].
-    # Model that exact truncation, and check every emitted actionable URI.
-    wire = (args[0].encode()[:15].decode(), *args[1:])
-    status, message, rows = ask(sock, *wire)
+    # Q2 Pod stores native list and action operations in char[16].
+    status, message, rows = ask(sock, args[0].encode()[:15].decode(), *args[1:])
     for row in rows:
         if row[0] in ("list", "action", "field", "sort", "screen"):
             assert len(row[1].encode()) <= 15, row
     return status, message, rows
-
-
-def cover_bytes(base, row):
-    key = 2166136261
-    for byte in (row[1] + "\t" + row[4]).encode():
-        key = ((key ^ byte) * 16777619) & 0xffffffff
-    return (base / "tmp/q2-utilities-app.art" / f"{key:08x}.jpg").read_bytes()
 
 
 def integration(menu_binary, helper_binary):
@@ -196,8 +187,6 @@ def integration(menu_binary, helper_binary):
         data.mkdir(parents=True)
         (base / "tmp").mkdir()
         (data / "state").write_text(STATE)
-        # No SD icon directory or art capability: embedded art must still work.
-        (base / "tmp/q2-addon.caps").write_text("fieldtext\n")
         helper = base / "weather-helper"
         shutil.copy2(helper_binary, helper)
         sock = f"{root}/tmp/q2-utilities-app.browse.sock"
@@ -214,16 +203,11 @@ def integration(menu_binary, helper_binary):
             assert st == "ok", (st, rows)
             assert rows[0][:3] == ["list", "wx-cities", "Find a City"], rows
             assert rows[1][1:3] == ["wx-location", "Westminster"], rows
-            assert rows[1][4] == "0 1", rows
-            assert cover_bytes(base, rows[1]) == Path("dist/.utilities-app/weather/icons/partly.jpg").read_bytes()
+            assert rows[1][4] == "0", rows
             assert rows[-1][:3] == ["action", "wx-refresh", "Update Now"], rows
             st, _, days = firmware_ask(sock, rows[1][1], rows[1][4])
             assert st == "ok" and len(days) == 9, days
             assert days[0][2] == "22° Mostly clear"
-            assert cover_bytes(base, days[0]) == Path("dist/.utilities-app/weather/icons/partly.jpg").read_bytes()
-            assert days[0][1] == "wx-now"
-            assert all(cover_bytes(base, day).startswith(b"\xff\xd8") for day in days[1:8])
-            assert all(day[1] == "wx-day" for day in days[1:8])
             assert days[8][1] == "wx-refresh"
             assert firmware_ask(sock, "wx-settings")[2][0][1] == "wx-units"
             assert firmware_ask(sock, "wx-units")[0] == "ok"

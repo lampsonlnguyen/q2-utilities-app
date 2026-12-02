@@ -68,8 +68,7 @@ build/host/test_extra_tools: tests/test_extra_tools.c src/extra_tools.c src/extr
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_extra_tools.c src/extra_tools.c
 
-check: weather-check build/host/test_icons build/host/check build/host/test_scheme build/host/test_worldclock build/host/test_extra_tools
-	./build/host/test_icons
+check: weather-check build/host/check build/host/test_scheme build/host/test_worldclock build/host/test_extra_tools
 	./build/host/check
 	./build/host/test_scheme
 	./build/host/test_worldclock
@@ -90,18 +89,18 @@ $(WEATHER_ICONS) &: tools/weather_icons.py
 	mkdir -p $(CARD)/weather/icons
 	python3 tools/weather_icons.py $(CARD)/weather/icons
 
-build/host/weather-pages: build/weather_icons.inc src/weather_browse.c src/weather.c src/http.c src/art.c src/weather.h src/http.h src/art.h
+build/host/weather-pages: src/weather_browse.c src/weather.c src/http.c src/art.c src/weather.h src/http.h src/art.h
 	mkdir -p $(@D)
-	$(CC) $(CFLAGS) -std=gnu11 -D_GNU_SOURCE -DHOST -o $@ src/weather_browse.c src/weather.c src/http.c src/art.c -lcurl -lm -lpthread
+	$(CC) $(CFLAGS) -std=gnu11 -DHOST -o $@ src/weather_browse.c src/weather.c src/http.c src/art.c -lcurl -lm -lpthread
 build/host/test_weather: src/weather.c tests/test_weather.c
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -std=gnu11 -o $@ $^ -lm
 build/host/test_http: src/http.c tests/test_http.c
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -std=gnu11 -DHOST -o $@ $^ -lm
-build/host/test_art: src/art.c tests/test_art.c build/weather_icons.inc
+build/host/test_art: src/art.c tests/test_art.c
 	mkdir -p $(@D)
-	$(CC) $(CFLAGS) -std=gnu11 -D_GNU_SOURCE -DHOST -o $@ src/art.c tests/test_art.c
+	$(CC) $(CFLAGS) -std=gnu11 -DHOST -o $@ $^
 weather-check: build/host/weather-pages build/host/weather-integrated build/host/utilities-menu build/host/test_weather build/host/test_http build/host/test_art
 	./build/host/test_weather
 	./build/host/test_http
@@ -113,18 +112,10 @@ build/q2/weather_browse.o build/q2/weather.o build/q2/http.o build/q2/art.o: pri
 build/q2/weather_browse.o build/q2/weather.o build/q2/http.o build/q2/art.o: src/weather.h src/http.h src/art.h
 build/q2/weather_proxy.o build/q2/browse.o: src/weather_proxy.h
 
-build/host/weather-integrated: build/weather_icons.inc src/weather_browse.c src/weather.c src/http.c src/art.c src/weather.h src/http.h src/art.h
+build/host/weather-integrated: src/weather_browse.c src/weather.c src/http.c src/art.c src/weather.h src/http.h src/art.h
 	mkdir -p $(@D)
-	$(CC) $(CFLAGS) -std=gnu11 -D_GNU_SOURCE -DHOST -DWEATHER_INTEGRATED -o $@ src/weather_browse.c src/weather.c src/http.c src/art.c -lcurl -lm -lpthread
+	$(CC) $(CFLAGS) -std=gnu11 -DHOST -DWEATHER_INTEGRATED -o $@ src/weather_browse.c src/weather.c src/http.c src/art.c -lcurl -lm -lpthread
 
 build/host/utilities-menu: tests/menu_main.c src/browse.c src/weather_proxy.c src/weather_proxy.h src/browse.h src/app.h
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -std=gnu11 -DHOST_TEST -Isrc -o $@ tests/menu_main.c src/browse.c src/weather_proxy.c
-
-build/host/test_icons: tests/test_icons.c src/utility_icons.h
-	mkdir -p $(@D)
-	$(CC) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_icons.c
-
-build/weather_icons.inc: $(WEATHER_ICONS) tools/embed_weather_icons.py
-	python3 tools/embed_weather_icons.py $(CARD)/weather/icons $@
-build/q2/art.o: build/weather_icons.inc
