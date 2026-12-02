@@ -119,7 +119,18 @@ static void row(Reply *reply, const char *kind, const char *uri, const char *tit
     if (reply->count >= 50) return;
     char namespaced[128];
 #ifdef WEATHER_INTEGRATED
-    if (*uri) { snprintf(namespaced, sizeof namespaced, "weather-%s", uri); uri = namespaced; }
+    if (*uri) {
+        /* New keys also avoid stale artwork left in RAM by previous versions. */
+        snprintf(namespaced, sizeof namespaced, "weather-%s", uri);
+        if (!strcmp(uri, "location")) {
+            /* Only the slot is needed for text-only rows. */
+            context = context[0] == '1' ? "1" : "0";
+        } else if (!strcmp(uri, "now") || !strcmp(uri, "day")) {
+            /* No existing cover key can match these text-only info rows. */
+            snprintf(namespaced, sizeof namespaced, "weather-text-%s", uri);
+        }
+        uri = namespaced;
+    }
 #else
     (void)namespaced;
 #endif
@@ -516,6 +527,11 @@ static void page_menu(Reply *r) {
     }
     row(r, "list", "settings", "Settings", "", "");
     if (pending) snprintf(r->message, sizeof r->message, "refresh");
+#ifdef WEATHER_INTEGRATED
+    /* Avoid live replacement of the first nested list while opening it. */
+    r->message[0] = 0;
+    row(r, "action", "refresh", "Update Now", pending ? "Updating..." : "Refresh forecasts", "");
+#endif
 }
 
 /* A place: now, then a row a day. */
@@ -711,6 +727,10 @@ static void handle(char **args, int count, Reply *r) {
     const char *arg = count > 2 ? args[2] : "";
     snprintf(r->status, sizeof r->status, "ok");
     rt.art = has_cap("art");
+#ifdef WEATHER_INTEGRATED
+    /* Nested card artwork is disabled pending physical firmware validation. */
+    rt.art = 0;
+#endif
     if (!strcmp(op, "menu")) {
         reopen_refresh();
         page_menu(r);
@@ -781,7 +801,9 @@ static void answer_request(int socket_fd, const char *input) {
         if (!strcmp(fields[1], "weather")) fields[1] = "menu";
         else if (!strncmp(fields[1], "weather-", 8)) fields[1] += 8;
 #endif
+        weather_log("Browse request", fields[1]);
         handle(fields, fields_count, &reply);
+        weather_log("Browse reply", fields[1]);
     }
     else
         snprintf(reply.status, sizeof reply.status, "bad");

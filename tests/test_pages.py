@@ -194,6 +194,8 @@ def integration(menu_binary, helper_binary):
             assert st == "ok", (st, rows)
             assert rows[0][:3] == ["list", "weather-cities", "Find a City"], rows
             assert rows[1][1:3] == ["weather-location", "Westminster"], rows
+            assert rows[1][4] == "0", rows
+            assert rows[-1][:3] == ["action", "weather-refresh", "Update Now"], rows
             st, _, days = ask(sock, "weather-location", rows[1][4])
             assert st == "ok" and len(days) == 9, days
             assert days[0][2] == "22° Mostly clear"

@@ -148,6 +148,7 @@ static int send_bytes(int fd, const char *data, size_t size)
 
 void weather_browse_reply(int client, const char *request)
 {
+    note("request received", 0);
     int fd = open_weather(client);
     if (fd >= 0) {
         size_t used = 0;
@@ -158,7 +159,8 @@ void weather_browse_reply(int client, const char *request)
                 if (n == 0) {
                     close(fd);
                     if (used > 9 && !memcmp(response, "Q2SPOT/1\n", 9)) {
-                        send_bytes(client, response, used);
+                        int sent = send_bytes(client, response, used);
+                        note(sent ? "reply send failed" : "reply sent", (int)used);
                         return;
                     }
                     fd = -1;
