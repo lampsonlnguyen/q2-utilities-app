@@ -68,7 +68,8 @@ build/host/test_extra_tools: tests/test_extra_tools.c src/extra_tools.c src/extr
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_extra_tools.c src/extra_tools.c
 
-check: weather-check build/host/check build/host/test_scheme build/host/test_worldclock build/host/test_extra_tools
+check: weather-check build/host/test_icons build/host/check build/host/test_scheme build/host/test_worldclock build/host/test_extra_tools
+	./build/host/test_icons
 	./build/host/check
 	./build/host/test_scheme
 	./build/host/test_worldclock
@@ -119,3 +120,7 @@ build/host/weather-integrated: src/weather_browse.c src/weather.c src/http.c src
 build/host/utilities-menu: tests/menu_main.c src/browse.c src/weather_proxy.c src/weather_proxy.h src/browse.h src/app.h
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -std=gnu11 -DHOST_TEST -Isrc -o $@ tests/menu_main.c src/browse.c src/weather_proxy.c
+
+build/host/test_icons: tests/test_icons.c src/utility_icons.h
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_icons.c
