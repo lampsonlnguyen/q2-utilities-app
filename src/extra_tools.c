@@ -461,7 +461,7 @@ void extra_display(const ExtraTools *s,ToolKind kind,int64_t now,
         int64_t index=metro_beat_index(m,now);
         if(index>=0 && m->beats_per_bar>0)
             beat=(int)(index%m->beats_per_bar)+1;
-        snprintf(a,na,"%d BPM   %d/%d",m->bpm,beat,m->beats_per_bar);
+        snprintf(a,na,"%d BPM   %d/%d%s",m->bpm,beat,m->beats_per_bar,m->muted?"   Muted":"");
         snprintf(b,nb,"%s",m->running?"VISUAL BEAT ACTIVE":"Stopped");
         break;
     }

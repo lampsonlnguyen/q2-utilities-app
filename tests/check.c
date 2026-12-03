@@ -168,14 +168,14 @@ static void worldclock(void)
     assert(app.wc_count == 0); /* Fresh installation has no saved cities. */
     theme_is("[IPOD]\nTHEME=1\nLIGHT=1\n", 12);
     app_draw(&app, pixels, HEIGHT, 0, UTC, &today);
-    assert(at(2, 26) == 0x008ade && at(2, 57) == 0x008ade && at(2, 58) == 0xffffff);
+    assert(at(2, 26) == 0x007dde && at(2, 57) == 0x007dde && at(2, 58) == 0xffffff);
     tap(187, 42, 0); /* Add Time Zone */
     assert(app.screen == WC_MAP);
     int city = WC_MAP_ORDER[app.wc_map];
     send("k u 218", 0);
     assert(app.screen == WORLD_CLOCK && app.wc_count == 1);
     assert(app.wc_saved[0] == city && app.focus == 0);
-    assert(at(2, 26) == 0x008ade && at(2, 77) == 0x008ade && at(2, 78) == 0xffffff);
+    assert(at(2, 26) == 0x007dde && at(2, 77) == 0x007dde && at(2, 78) == 0xffffff);
     tap(50, 42, 0);
     assert(app.screen == WC_DETAIL && app.wc_selected == city);
     back();
@@ -260,10 +260,16 @@ static void tasks(const char *path)
     assert(app.confirm == CONFIRM_DELETE);
     tap(20, 190, 0);
     assert(app.confirm == CONFIRM_DELETE);
+    send("t d 187 160", 0); /* a finger put down on Cancel and let go on Delete picks neither */
+    send("t u 187 190", 0);
+    assert(app.confirm == CONFIRM_DELETE && app.task_count == 1);
+    send("w -14", 0); /* half a step, left over, doesn't move the next prompt */
     send("k u 218", 0);
     assert(!app.confirm && app.task_count == 1);
     send("k u 218", 0);
-    send("w -28", 0);
+    send("w -14", 0);
+    assert(!app.confirm_act);
+    send("w -14", 0);
     assert(app.confirm_act);
     send("k u 218", 0);
     assert(app.screen == TODO && app.task_count == 0);
@@ -293,6 +299,41 @@ static void tasks(const char *path)
     tap(187, 190, 0); /* the pop-up's Delete: y=175..206 */
     app_init(&app, path);
     assert(app.task_count == 0);
+}
+
+static int count(uint32_t colour, int x, int y, int w, int h)
+{
+    int n = 0;
+    for (int i = x; i < x + w; ++i)
+        for (int j = y; j < y + h; ++j)
+            n += at(i, j) == colour;
+    return n;
+}
+
+/* The prompt as each theme's pop-up draws it: its frame, its title and the chosen row. */
+static void prompt(const char *path)
+{
+    app_init(&app, path);
+    app.task_count = 1;
+    strcpy(app.tasks[0].text, "A");
+    app.screen = TASK_ACTIONS;
+    app.confirm = CONFIRM_DELETE;
+    theme_is("[IPOD]\nTHEME=1\nLIGHT=1\n", 12);
+    app_draw(&app, pixels, HEIGHT, 0, UTC, &today);
+    assert(at(187, 110) == 0x5a595a && at(100, 112) == 0xcecbce); /* the line outside, the bar's colour inside */
+    assert(at(50, 143) == 0x5a595a && at(300, 150) == 0x007dde && at(300, 180) == 0xffffff);
+    assert(at(20, 280) == 0x7f7f7f); /* the page behind at half */
+    assert(count(0xffffff, 60, 144, 40, 30) > 20 && !count(0xffffff, 150, 144, 80, 30)); /* left */
+    theme_is("[IPOD]\nTHEME=2\nACCENT=4\n", 12);
+    app_draw(&app, pixels, HEIGHT, 0, UTC, &today);
+    assert(at(187, 105) == 0x3a3a3a && at(187, 106) == 0x3a3a3a && at(187, 107) == 0x1c1c1c);
+    assert(at(58, 160) == 0x2a6ad8 && at(55, 160) == 0x1c1c1c);
+    assert(count(0xffffff, 150, 144, 80, 30) > 20 && !count(0xffffff, 60, 144, 60, 30)); /* centred */
+    theme_is("", 12);
+    app_draw(&app, pixels, HEIGHT, 0, UTC, &today);
+    assert(at(187, 106) == 0x4a4a4a && at(187, 107) == 0);
+    assert(count(0xffffff, 123, 156, 6, 6) >= 12 && !count(0xffffff, 49, 144, 74, 30)); /* the dot */
+    app_init(&app, path);
 }
 
 /* A list longer than the screen keeps the wheel's row in sight, and a drag scrolls it. */
@@ -337,6 +378,45 @@ static void scrolling(const char *path)
         assert(app.screen == TASK_ACTIONS);
     }
     theme_is("", 12);
+    app_init(&app, path);
+}
+
+/* World Clock's rows are tall ones: the list moves with the finger by their height. */
+static void clock_drag(const char *path)
+{
+    app_init(&app, path);
+    for (int i = 0; i < 12; ++i)
+        app.wc_saved[app.wc_count++] = i;
+    app.screen = WORLD_CLOCK;
+    send("t d 100 250", 0);
+    send("t m 100 187", 0);
+    assert(app.list_top == 0);
+    send("t m 100 186", 0);
+    assert(app.list_top == 1);
+    send("t m 100 58", 0);
+    assert(app.list_top == 3);
+    send("t u 100 58", 0);
+    send("t d 100 100", 0);
+    send("t m 100 227", 0);
+    assert(app.list_top == 2);
+    send("t u 100 227", 0);
+    app_init(&app, path);
+}
+
+/* The timer's cards: the wheel of numbers above them counts down, the one below up, the card itself
+ * takes the wheel. */
+static void timer_cards(const char *path)
+{
+    app_init(&app, path);
+    app.screen = COUNTDOWN;
+    int64_t set = app.extra.countdown.remaining_ms = 600000;
+    tap(187, 158, 0);
+    assert(app.timer_edit && app.focus == 1 && app.extra.countdown.remaining_ms == set);
+    send("k u 14", 0);
+    tap(187, 160, 0);
+    assert(app.extra.countdown.remaining_ms == set + 60000);
+    tap(187, 70, 0);
+    assert(app.extra.countdown.remaining_ms == set);
     app_init(&app, path);
 }
 
@@ -479,7 +559,7 @@ static void theme(void)
     assert(pixels[0]==0xffffffff);
     /* Classic Blue: a flat bar and band. */
     assert(at(187,0)==0xcecbce && at(187,25)==0x5a595a);
-    assert(at(20,26)==0x008ade && at(20,57)==0x008ade && at(20,58)==0xffffff);
+    assert(at(20,26)==0x007dde && at(20,57)==0x007dde && at(20,58)==0xffffff);
     theme_is("[IPOD]\nLIGHT=2\n",19);
     app_draw(&app,pixels,HEIGHT,0,UTC,&today);
     assert(pixels[0]==0xff000000);
@@ -523,6 +603,12 @@ static void ringtone_controls(void)
     app_input(&editor,"t u 359 140",103,&today);
     assert(editor.clip_start>=0 && editor.clip_start+editor.clip_length<=120);
     assert(editor.clip_length>=5 && editor.clip_length<=30);
+    app_input(&editor,"t u 70 220",104,&today); /* Start, the length, End */
+    assert(editor.clip_focus==1 && editor.clip_edit);
+    app_input(&editor,"t u 180 220",104,&today);
+    assert(editor.clip_focus==0 && editor.clip_edit);
+    app_input(&editor,"t u 300 220",104,&today);
+    assert(editor.clip_focus==2 && editor.clip_edit);
     app_input(&editor,"t u 70 270",104,&today);
     assert(editor.clip_request==1);
     app_input(&editor,"t u 270 270",105,&today);
@@ -546,7 +632,10 @@ int main(void)
     calendar_direct_launch();
     worldclock();
     tasks(path);
+    prompt(path);
     scrolling(path);
+    clock_drag(path);
+    timer_cards(path);
     expanded_utilities();
     metronome_classic();
     calculator();

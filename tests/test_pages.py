@@ -199,6 +199,9 @@ def integration(menu_binary, helper_binary):
                     break
                 time.sleep(0.05)
             assert any(r[:3] == ["list", "weather", "Weather"] for r in firmware_ask(sock, "menu")[2])
+            st, message, rows = firmware_ask(sock, "clear")
+            assert st == "ok" and not message, message  # asks: nothing is cleared by opening the page
+            assert [row[:4] for row in rows] == [["info", "", "Timer Ringtone", "None"]], rows
             st, _, rows = firmware_ask(sock, "weather")
             assert st == "ok", (st, rows)
             assert rows[0][:3] == ["list", "wx-cities", "Find a City"], rows

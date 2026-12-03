@@ -723,6 +723,8 @@ static void ask(struct app *app, int about)
 {
     app->confirm = about;
     app->confirm_act = false; /* Cancel first */
+    app->wheel = 0;
+    app->touch_button = -1;
 }
 
 static void activate(struct app *app, int code, int64_t now, const struct tm *today)
@@ -907,7 +909,11 @@ static void list_input(struct app *app, const char *message, int64_t now)
             app->touch_y = b;
             app->touch_top = app->list_top;
         } else if (phase == 'm' && (app->touch_button < 0 || abs(b - app->touch_y) > TOUCH_SLOP)) {
-            int top = app->touch_top + (app->touch_y - b) / LOOK.row_h, last = list_top_for(app, list_rows(app) - 1);
+            int top = app->touch_top, by = app->touch_y - b, last = list_top_for(app, list_rows(app) - 1);
+            for (; top < last && by >= list_row_h(app, top); ++top)
+                by -= list_row_h(app, top);
+            for (; top > 0 && -by >= list_row_h(app, top - 1); --top)
+                by += list_row_h(app, top - 1);
             app->touch_button = -1;
             app->list_top = top < 0 ? 0 : top > last ? last : top;
         } else if (phase == 'u') {
@@ -940,11 +946,14 @@ static void confirm_input(struct app *app, const char *message, int64_t now)
             app->confirm_act = step < 0;
         return;
     }
-    if (sscanf(message, "t %c %d %d", &phase, &a, &b) == 3 && phase == 'u') {
-        int row = b - pop_y() - pop_top();
-        if (a < POP_X || a >= POP_X + POP_W || row < 0 || row >= POP_ROWS * POP_ROW)
+    if (sscanf(message, "t %c %d %d", &phase, &a, &b) == 3) {
+        int y = b - pop_y() - pop_top();
+        int row = a < POP_X || a >= POP_X + POP_W || y < 0 || y >= POP_ROWS * POP_ROW ? -1 : y / POP_ROW;
+        if (phase == 'd')
+            app->touch_button = row;
+        if (phase != 'u' || row < 0 || row != app->touch_button)
             return;
-        app->confirm_act = row >= POP_ROW;
+        app->confirm_act = row;
         chosen = true;
     } else if (sscanf(message, "k %c %d", &phase, &a) == 2 && phase == 'u') {
         if (a == RETURN_KEY)
@@ -1095,7 +1104,7 @@ static void timer_input(struct app *app,const char *message,int64_t now)
                 int dy=app->touch_y-b;
                 if(dy>12||dy<-12) timer_adjust(app,field,dy/12);
                 else if(index==field && b<77) timer_adjust(app,field,-1);
-                else if(index==field && b>153) timer_adjust(app,field,1);
+                else if(index==field && b>=159) timer_adjust(app,field,1);
                 else if(index==field) app->timer_edit=!app->timer_edit;
             } else if(field>=3 && index==field) {
                 app->focus=field;
@@ -1173,7 +1182,7 @@ static void clip_input(struct app *app,const char *message,int64_t now)
             }
             if(phase=='u') app->clip_drag=0;
         } else if(phase=='u'&&y>=205&&y<233) {
-            app->clip_focus=x<WIDTH/2?1:2; app->clip_edit=true;
+            app->clip_focus=x<127?1:x<242?0:2; app->clip_edit=true; /* Start, the length, End */
         } else if(phase=='u'&&y>=251&&y<=303) {
             app->clip_focus=x<WIDTH/2?3:4;
             app->clip_edit=false; app->clip_request=app->clip_focus-2;
@@ -2460,7 +2469,7 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
         }
         if (app->draft[0]) {
             snprintf(value, sizeof value, "%u of %u", (unsigned)strlen(app->draft) % 1000u, (unsigned)TASK_LENGTH);
-            label(pixels, stride, SMALL, RIGHT, 200, 66, 150, 24, value, LOOK.quiet);
+            label(pixels, stride, SMALL, RIGHT, 200, 66, 150, 24, app->save_failed ? "Not Saved" : value, LOOK.quiet);
         }
         break;
     }
@@ -2497,9 +2506,12 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
                      i==0?state<0?"Unavailable":status[state<6&&status[state][0]?state:0]:
                      i==1?app->calendar_last[0]?app->calendar_last:"Last Synced: Never":NULL,"",false);
         int y=layout.items[2].y+layout.items[2].h+10;
-        for(unsigned i=0;i<3 && i*42<strlen(app->calendar_url);++i) {
-            snprintf(value,sizeof value,"%.42s",app->calendar_url+i*42);
-            line(pixels,stride,SMALL,y+9+(int)i*18,value,LOOK.ink);
+        const char *url=app->calendar_url;
+        for(int i=0;i<3 && *url;++i) {
+            int n=50; /* as many of its letters as a line has room for: it is typed on a phone */
+            do snprintf(value,sizeof value,"%.*s",n,url); while(text_width(SMALL,value)>335 && --n);
+            line(pixels,stride,SMALL,y+9+i*18,value,LOOK.ink);
+            url+=strlen(value);
         }
         break;
     }
