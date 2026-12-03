@@ -241,6 +241,10 @@ static void tasks(const char *path)
     assert(app.screen == EDIT_TASK);
     key(7, 0);  /* ABC */
     key(1, 0);  /* A */
+    app.task_path = "/nonexistent/tasks.tsv"; /* not saved: the editor stays, the text with it */
+    key(14, 0);
+    assert(app.screen == EDIT_TASK && app.save_failed && app.task_count == 0 && !strcmp(app.draft, "A"));
+    app.task_path = path;
     key(14, 0); /* Done */
     assert(app.screen == TODO && app.task_count == 1);
     tap_row(0, 0);
@@ -263,13 +267,10 @@ static void tasks(const char *path)
     send("t d 187 160", 0); /* a finger put down on Cancel and let go on Delete picks neither */
     send("t u 187 190", 0);
     assert(app.confirm == CONFIRM_DELETE && app.task_count == 1);
-    send("w -14", 0); /* half a step, left over, doesn't move the next prompt */
     send("k u 218", 0);
     assert(!app.confirm && app.task_count == 1);
     send("k u 218", 0);
-    send("w -14", 0);
-    assert(!app.confirm_act);
-    send("w -14", 0);
+    send("w -28", 0);
     assert(app.confirm_act);
     send("k u 218", 0);
     assert(app.screen == TODO && app.task_count == 0);
@@ -308,6 +309,23 @@ static int count(uint32_t colour, int x, int y, int w, int h)
         for (int j = y; j < y + h; ++j)
             n += at(i, j) == colour;
     return n;
+}
+
+/* Bold is Modern's bar title; the address to type on a phone takes the lines it needs. */
+static void text(const char *path)
+{
+    app_init(&app, path);
+    app.screen = CAL_SETTINGS;
+    memset(app.calendar_url, 'W', 60);
+    theme_is("", 12);
+    app_draw(&app, pixels, HEIGHT, 0, UTC, &today);
+    int regular = count(0xffffff, 100, 4, 175, 22);
+    assert(count(0xffffff, 100, 255, 175, 12) > 20);
+    theme_is("[IPOD]\nTHEME=2\n", 12);
+    app_draw(&app, pixels, HEIGHT, 0, UTC, &today);
+    assert(count(0xffffff, 100, 4, 175, 22) > regular * 3 / 2);
+    theme_is("", 12);
+    app_init(&app, path);
 }
 
 /* The prompt as each theme's pop-up draws it: its frame, its title and the chosen row. */
@@ -366,6 +384,11 @@ static void scrolling(const char *path)
         assert(app.screen == TASK_ACTIONS && app.task_index == (t ? 5 : 4));
         back();
         assert(app.screen == TODO && app.focus == app.task_index);
+        send("t d 100 100", 7000); /* a tap that slips a little still opens its row */
+        send("t m 100 103", 7000);
+        send("t u 100 103", 7000);
+        assert(app.screen == TASK_ACTIONS);
+        back();
         send("t d 100 100", 7000);
         send("t m 100 319", 7000);
         send("t u 100 319", 7000);
@@ -412,7 +435,8 @@ static void timer_cards(const char *path)
     int64_t set = app.extra.countdown.remaining_ms = 600000;
     tap(187, 158, 0);
     assert(app.timer_edit && app.focus == 1 && app.extra.countdown.remaining_ms == set);
-    send("k u 14", 0);
+    back();
+    assert(app.screen == COUNTDOWN && !app.timer_edit);
     tap(187, 160, 0);
     assert(app.extra.countdown.remaining_ms == set + 60000);
     tap(187, 70, 0);
@@ -609,6 +633,8 @@ static void ringtone_controls(void)
     assert(editor.clip_focus==0 && editor.clip_edit);
     app_input(&editor,"t u 300 220",104,&today);
     assert(editor.clip_focus==2 && editor.clip_edit);
+    app_input(&editor,"k u 170",104,&today); /* Return ends the edit, then leaves */
+    assert(!editor.clip_edit && !editor.quit);
     app_input(&editor,"t u 70 270",104,&today);
     assert(editor.clip_request==1);
     app_input(&editor,"t u 270 270",105,&today);
@@ -632,6 +658,7 @@ int main(void)
     calendar_direct_launch();
     worldclock();
     tasks(path);
+    text(path);
     prompt(path);
     scrolling(path);
     clock_drag(path);

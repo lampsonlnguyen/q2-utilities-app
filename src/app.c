@@ -723,7 +723,6 @@ static void ask(struct app *app, int about)
 {
     app->confirm = about;
     app->confirm_act = false; /* Cancel first */
-    app->wheel = 0;
     app->touch_button = -1;
 }
 
