@@ -8,20 +8,20 @@
 
 enum { GRAPHITE = 0, IVORY = 7, CLASSIC_BLUE = 9, ACCENTS = 11 };
 
-/* patch/offsets.inc ACCENTS: the chosen row, the middle stop of Classic's band, the red tone (what
- * is on) and the same on a light page, the chosen row's first line */
-static const uint32_t accents[ACCENTS][5] = {
-    {0x424242, 0x424242, 0xd8d8d8, 0xd8d8d8, 0x555555}, /* Graphite */
-    {0xe8123f, 0xe81232, 0xff1448, 0xff1448, 0xeb2f56}, /* Crimson */
-    {0x13838d, 0x137c8d, 0x30929b, 0x30929b, 0x30929b}, /* Tidal */
-    {0x8c732c, 0x8c792c, 0x9a8446, 0x9a8446, 0x9a8446}, /* Champagne */
-    {0x2a6ad8, 0x2a60d8, 0x447cdd, 0x447cdd, 0x447cdd}, /* Cobalt */
-    {0xc45400, 0xc45f00, 0xcb681e, 0xcb681e, 0xcb681e}, /* Tangerine */
-    {0x903868, 0x903863, 0x9d4f7a, 0x9d4f7a, 0x9d4f7a}, /* Plum */
-    {0x424242, 0x424242, 0xd8d8d8, 0xd8d8d8, 0x555555}, /* Ivory: its card is IVORY_CARD */
-    {0x647f34, 0x607f34, 0x778e4c, 0x778e4c, 0x778e4c}, /* Green */
-    {0x2a6ad8, 0x007dde, 0x207cde, 0x207cde, 0x447cdd}, /* Classic Blue */
-    {0xffbbdd, 0xffbbd9, 0xffb6de, 0xc96396, 0xffbbdd}, /* Pink */
+/* patch/offsets.inc ACCENTS: the chosen row, the red tone (what is on) and the same on a light page,
+ * the chosen row's first line */
+static const uint32_t accents[ACCENTS][4] = {
+    {0x424242, 0xd8d8d8, 0xd8d8d8, 0x555555}, /* Graphite */
+    {0xe8123f, 0xff1448, 0xff1448, 0xeb2f56}, /* Crimson */
+    {0x13838d, 0x30929b, 0x30929b, 0x30929b}, /* Tidal */
+    {0x8c732c, 0x9a8446, 0x9a8446, 0x9a8446}, /* Champagne */
+    {0x2a6ad8, 0x447cdd, 0x447cdd, 0x447cdd}, /* Cobalt */
+    {0xc45400, 0xcb681e, 0xcb681e, 0xcb681e}, /* Tangerine */
+    {0x903868, 0x9d4f7a, 0x9d4f7a, 0x9d4f7a}, /* Plum */
+    {0x424242, 0xd8d8d8, 0xd8d8d8, 0x555555}, /* Ivory: its card is IVORY_CARD */
+    {0x647f34, 0x778e4c, 0x778e4c, 0x778e4c}, /* Green */
+    {0x007dde, 0x207cde, 0x207cde, 0x207cde}, /* Classic Blue: Classic's alone, its band drawn flat */
+    {0xffbbdd, 0xffb6de, 0xc96396, 0xffbbdd}, /* Pink */
 };
 enum {
     IVORY_CARD = 0xeeeeec,
@@ -171,7 +171,7 @@ void look_read(Look *look, const char *config, const char *card, int hour)
     int mode = look_value(config, "IPOD", "LIGHT", 3, 0);
     bool light = mode == 1 || (mode == 2 && hour >= 7 && hour < 19);
 
-    uint32_t tone = accents[a][0], red = accents[a][light ? 3 : 2], line = accents[a][4];
+    uint32_t tone = accents[a][0], red = accents[a][light ? 2 : 1], line = accents[a][3];
     uint32_t page = !light ? 0 : classic ? WHITE : 0xf4f4f4;
     int64_t card_accent = -1, card_page = -1;
     if (!classic)
@@ -204,7 +204,7 @@ void look_read(Look *look, const char *config, const char *card, int hour)
         /* the middle of the light half's bar, and the dark half's */
         look->bar = light ? 0xcecbce : 0x1c1c1c;
         look->bar_line = light ? 0x5a595a : 0x333333;
-        look->row = look->row_line = accents[a][1];
+        look->row = look->row_line = tone;
         look->row_ink = look->row_quiet = bright(tone) ? DARK_INK : WHITE;
         look->lit = red;
     } else {

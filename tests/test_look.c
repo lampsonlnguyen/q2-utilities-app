@@ -69,8 +69,6 @@ static void accents(void)
 {
     static const unsigned tone[] = {0x424242, 0xe8123f, 0x13838d, 0x8c732c, 0x2a6ad8, 0xc45400, 0x903868, 0x424242,
                                     0x647f34, 0x2a6ad8, 0xffbbdd};
-    static const unsigned band[] = {0x424242, 0xe81232, 0x137c8d, 0x8c792c, 0x2a60d8, 0xc45f00, 0x903863, 0,
-                                    0x607f34, 0, 0xffbbd9}; /* Classic's rows: the middle of its band */
     static const unsigned red[] = {0xd8d8d8, 0xff1448, 0x30929b, 0x9a8446, 0x447cdd, 0xcb681e, 0x9d4f7a, 0xd8d8d8,
                                    0x778e4c, 0x447cdd, 0xffb6de};
     for (int theme = 0; theme < 4; ++theme)
@@ -82,7 +80,7 @@ static void accents(void)
                 if (classic && (a == 7 || a == 9))
                     assert(look.row == 0x007dde && look.lit == 0x207cde); /* Ivory is not Classic's */
                 else if (classic)
-                    assert(look.row == band[a] && look.row_line == band[a] &&
+                    assert(look.row == tone[a] && look.row_line == tone[a] &&
                            look.lit == (!light || (a != 0 && a != 10) ? red[a] : a ? 0xc96396 : 0x272727));
                 else if (a == 7 && theme == 0)
                     assert(look.row == (light ? 0x252527u : 0xeeeeecu));
@@ -106,7 +104,7 @@ static void accents(void)
     accent(1, 1, 9);
     assert(look.row_quiet == 0xffffff);
     accent(1, 0, 10);
-    assert(look.row == 0xffbbd9 && look.row_ink == 0x171717 && look.lit_ink == 0x1c1c1c);
+    assert(look.row == 0xffbbdd && look.row_ink == 0x171717 && look.lit_ink == 0x1c1c1c);
     accent(1, 1, 10); /* on a white page what is on is a deeper pink */
     assert(look.lit == 0xc96396 && look.lit_ink == 0xffffff);
     accent(0, 0, 0); /* a row's second line */
