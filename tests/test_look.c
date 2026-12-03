@@ -89,9 +89,19 @@ static void accents(void)
                     assert(look.row == tone[a] && look.lit == tone[a] && look.row_ink == (a == 10 ? 0x171717u : 0xffffffu));
             }
     accent(0, 0, 7);
-    assert(look.row == 0xeeeeec && look.row_ink == 0x171717 && look.lit == 0xd8d8d8);
+    assert(look.row == 0xeeeeec && look.row_ink == 0x171717 && look.row_quiet == 0x484848 && look.lit == 0xd8d8d8);
     accent(0, 1, 7); /* the card and its ink trade places */
     assert(look.row == 0x252527 && look.row_ink == 0xe0e0e0);
+    accent(0, 0, 0); /* the chosen row's second line: grey, but Classic's is its first line's */
+    assert(look.row_quiet == 0xaaaaaa);
+    accent(0, 1, 0);
+    assert(look.row_quiet == 0x606060);
+    accent(2, 1, 4);
+    assert(look.row_quiet == 0xaaaaaa);
+    accent(2, 0, 10);
+    assert(look.row_quiet == 0x171717);
+    accent(1, 1, 9);
+    assert(look.row_quiet == 0xffffff);
     accent(1, 0, 10);
     assert(look.row == 0xffbbdd && look.row_ink == 0x171717 && look.lit_ink == 0x1c1c1c);
 }

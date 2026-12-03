@@ -21,7 +21,7 @@ typedef struct {
     uint32_t page, ink, quiet; /* quiet: second lines and captions */
     uint32_t rest, lit, lit_ink; /* a control at rest; the one that is on, and its text */
     uint32_t bar, bar_line;      /* bar_line: its last row */
-    uint32_t row, row_line, row_ink; /* the chosen row, its first line, its text */
+    uint32_t row, row_line, row_ink, row_quiet; /* the chosen row, its first line, its text, its second line */
 } Look;
 
 /* Q2 Pod's pop-up, from the Q2_POPUP it starts a screen with; without one, the look's own. */

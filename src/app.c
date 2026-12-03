@@ -1487,7 +1487,7 @@ static void draw_row(uint32_t *pixels, unsigned stride, const struct button *ite
     label(pixels, stride, BODY, LEFT, x, first_y, end - x, first_h, item->label, ink);
     if (detail)
         label(pixels, stride, SMALL, LEFT, x, y + (LOOK.classic ? 28 : 36), (opens ? 306 : end) - x,
-              LOOK.classic ? 18 : 24, detail, selected ? ink : LOOK.quiet);
+              LOOK.classic ? 18 : 24, detail, selected ? LOOK.row_quiet : LOOK.quiet);
 }
 
 /* A button or a key: lit under the wheel. */

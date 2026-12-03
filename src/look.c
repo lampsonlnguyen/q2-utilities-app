@@ -205,7 +205,7 @@ void look_read(Look *look, const char *config, const char *card, int hour)
         look->bar = light ? 0xcecbce : 0x1c1c1c;
         look->bar_line = light ? 0x5a595a : 0x333333;
         look->row = look->row_line = a == CLASSIC_BLUE ? BLUE_ROW : tone;
-        look->row_ink = bright(tone) ? DARK_INK : WHITE;
+        look->row_ink = look->row_quiet = bright(tone) ? DARK_INK : WHITE;
         look->lit = a == CLASSIC_BLUE ? BLUE_LIT : red;
     } else {
         if (theme == 2 && light && card_page < 0)
@@ -214,11 +214,14 @@ void look_read(Look *look, const char *config, const char *card, int hour)
         look->row = ivory ? IVORY_CARD : tone;
         look->row_line = theme == 2 ? line : look->row; /* Modern's bar starts on a lighter line */
         look->row_ink = ivory || bright(tone) ? DARK_INK : neutral(tone) ? ink : WHITE;
+        look->row_quiet = ivory ? 0x484848 : bright(tone) ? DARK_INK : 0xaaaaaa;
         if (flipped) {
             look->row = flip(look->row, page, ink);
             look->row_line = flip(look->row_line, page, ink);
             if (ivory)
                 look->row_ink = flip(DARK_INK, page, ink);
+            if (ivory || neutral(tone))
+                look->row_quiet = flip(look->row_quiet, page, ink);
         }
         look->lit = neutral(tone) ? red : tone;
     }
