@@ -627,7 +627,7 @@ static void ringtone_controls(void)
     app_input(&editor,"t u 359 140",103,&today);
     assert(editor.clip_start>=0 && editor.clip_start+editor.clip_length<=120);
     assert(editor.clip_length>=5 && editor.clip_length<=30);
-    app_input(&editor,"t u 70 220",104,&today); /* Start, the length, End */
+    app_input(&editor,"t u 129 220",104,&today); /* Start to its last pixel, the length, End */
     assert(editor.clip_focus==1 && editor.clip_edit);
     app_input(&editor,"t u 180 220",104,&today);
     assert(editor.clip_focus==0 && editor.clip_edit);

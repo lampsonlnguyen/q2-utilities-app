@@ -1181,7 +1181,7 @@ static void clip_input(struct app *app,const char *message,int64_t now)
             }
             if(phase=='u') app->clip_drag=0;
         } else if(phase=='u'&&y>=205&&y<233) {
-            app->clip_focus=x<127?1:x<242?0:2; app->clip_edit=true; /* Start, the length, End */
+            app->clip_focus=x<132?1:x<242?0:2; app->clip_edit=true; /* Start, the length, End */
         } else if(phase=='u'&&y>=251&&y<=303) {
             app->clip_focus=x<WIDTH/2?3:4;
             app->clip_edit=false; app->clip_request=app->clip_focus-2;
