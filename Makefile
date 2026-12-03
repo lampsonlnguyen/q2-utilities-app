@@ -60,6 +60,10 @@ build/host/test_scheme: tests/test_scheme.c src/q2pod_scheme.c src/q2pod_scheme.
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_scheme.c src/q2pod_scheme.c
 
+build/host/test_look: tests/test_look.c src/look.c src/look.h
+	mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_look.c src/look.c
+
 build/host/test_worldclock: tests/test_worldclock.c src/worldclock.c src/worldclock.h
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_worldclock.c src/worldclock.c
@@ -68,9 +72,10 @@ build/host/test_extra_tools: tests/test_extra_tools.c src/extra_tools.c src/extr
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_extra_tools.c src/extra_tools.c
 
-check: weather-check build/host/check build/host/test_scheme build/host/test_worldclock build/host/test_extra_tools
+check: weather-check build/host/check build/host/test_scheme build/host/test_look build/host/test_worldclock build/host/test_extra_tools
 	./build/host/check
 	./build/host/test_scheme
+	./build/host/test_look
 	./build/host/test_worldclock
 	./build/host/test_extra_tools
 
