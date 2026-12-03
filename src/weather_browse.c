@@ -531,7 +531,7 @@ static void page_menu(Reply *r) {
 #ifdef WEATHER_INTEGRATED
     /* Avoid live replacement of the first nested list while opening it. */
     r->message[0] = 0;
-    row(r, "action", "refresh", "Update Now", pending ? "Updating..." : "Refresh forecasts", "");
+    row(r, "action", "refresh", "Update Now", pending ? "Updating\xe2\x80\xa6" : "Refresh forecasts", "");
 #endif
 }
 

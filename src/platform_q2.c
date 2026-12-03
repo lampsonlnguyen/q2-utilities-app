@@ -226,7 +226,10 @@ int main(int argc, char **argv)
             if(status!=CAL_SYNC_IDLE) app.calendar_status=status;
             if(status==CAL_SYNC_PENDING) snprintf(app.calendar_url,sizeof app.calendar_url,"%s",calendar_pairing_url());
             else if(status==CAL_SYNC_CONNECTED || status==CAL_SYNC_OK || status==CAL_SYNC_AUTH) app.calendar_url[0]=0;
-            if(status==CAL_SYNC_OK && previous!=status) strftime(app.calendar_last,sizeof app.calendar_last,"Last synced: %m/%d %H:%M",&today);
+            if(status==CAL_SYNC_OK && previous!=status) {
+                size_t n=strftime(app.calendar_last,sizeof app.calendar_last,"Last Synced: %m/%d ",&today);
+                app_time(app.calendar_last+n,sizeof app.calendar_last-n,today.tm_hour,today.tm_min);
+            }
             if(status!=CAL_SYNC_BUSY && app.calendar_request) {
                 int request=app.calendar_request;
                 app.calendar_request=0;

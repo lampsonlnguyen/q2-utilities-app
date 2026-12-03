@@ -492,6 +492,22 @@ static void theme(void)
     theme_is("",12);
 }
 
+static void times(void)
+{
+    static const struct { int hour, min; const char *h12, *h24; } at[] = {
+        {0, 5, "12:05 AM", "00:05"}, {9, 30, "9:30 AM", "09:30"}, {12, 0, "12:00 PM", "12:00"}, {23, 59, "11:59 PM", "23:59"},
+    };
+    char text[16];
+    for (int i = 0; i < 4; ++i) {
+        theme_is("[SYSSET]\nTIME24H=0\n", 12);
+        app_time(text, sizeof text, at[i].hour, at[i].min);
+        assert(!strcmp(text, at[i].h12));
+        theme_is("", 12);
+        app_time(text, sizeof text, at[i].hour, at[i].min);
+        assert(!strcmp(text, at[i].h24));
+    }
+}
+
 static void ringtone_controls(void)
 {
     struct app editor;
@@ -522,6 +538,7 @@ int main(void)
     snprintf(path, sizeof path, "%s/tasks.tsv", dir);
     app_init(&app, path);
     theme();
+    times();
     wheel();
     stopwatch();
     t9();

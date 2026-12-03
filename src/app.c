@@ -1341,7 +1341,9 @@ static void stroke(uint32_t *pixels, unsigned stride, int x0, int y0, int x1, in
 static int glyph(const Face *f, char c)
 {
     unsigned char code = (unsigned char)c;
-    return (code < f->first || code > f->last ? '?' : code) - f->first;
+    if (code < f->first || code > f->last)
+        code = f->last > '?' ? '?' : f->first; /* the digits have no question mark */
+    return code - f->first;
 }
 
 static int text_width(enum role role, const char *text)
@@ -1584,8 +1586,7 @@ static void format_offset(char *text, size_t size, int minutes)
         snprintf(text, size, "UTC%c%d", sign, abs_min / 60);
 }
 
-/* The time as Q2 Pod's status bar writes it. */
-static void format_time(char *text, size_t size, int hour, int min)
+void app_time(char *text, size_t size, int hour, int min)
 {
     if (LOOK.hours24)
         snprintf(text, size, "%02d:%02d", hour, min);
@@ -1604,7 +1605,7 @@ static void draw_world_clock_row(struct app *app, uint32_t *pixels, unsigned str
     static const char *const mo[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     char time[16], sub[64], offset[16];
-    format_time(time, sizeof time, hour, min);
+    app_time(time, sizeof time, hour, min);
     format_offset(offset, sizeof offset, wc_offset_minutes(city, utc));
     int64_t city_day = wc_days_from_civil(year, (unsigned)month, (unsigned)mday);
     int64_t home_day = wc_days_from_civil(today->tm_year + 1900, (unsigned)today->tm_mon + 1,
@@ -2002,7 +2003,7 @@ static void draw_world_clock_map(struct app *app, uint32_t *pixels, unsigned str
     format_offset(offset, sizeof offset, wc_offset_minutes(city, utc));
     snprintf(text, sizeof text, "%s, %s", city->name, city->country);
     line(pixels, stride, BODY, WC_MAP_INFO_Y + 12, text, LOOK.ink);
-    format_time(time, sizeof time, hour, min);
+    app_time(time, sizeof time, hour, min);
     snprintf(text, sizeof text, "%s (%s)" DOT "%s", wc_abbreviation(city, utc), offset, time);
     line(pixels, stride, BODY, WC_MAP_INFO_Y + 35, text, LOOK.ink);
     int diff = wc_offset_minutes(city, utc) - wc_offset_minutes(&WC_CITIES[0], utc);

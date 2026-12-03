@@ -401,11 +401,15 @@ static void header(FILE *out,const char *id,const char *message,const char *curs
     fprintf(out,"Q2SPOT/1\n%s\tok\t",id);
     escaped(out,message); fputc('\t',out); escaped(out,cursor); fputc('\n',out);
 }
+static bool ringtone_saved(void)
+{
+    return access(CLIP,R_OK)==0||access(OLD_CLIP,R_OK)==0;
+}
 static void sound_menu(FILE *out,const char *id)
 {
     char path[PATH_SIZE];
     header(out,id,"","");
-    bool saved=access(CLIP,R_OK)==0||access(OLD_CLIP,R_OK)==0;
+    bool saved=ringtone_saved();
     row(out,"info","","Timer Ringtone",saved?"Saved":"None","");
     if(saved && selected_song(path,sizeof path)) row(out,"info","","Song",base(path),"");
     row(out,"list","folder","Choose Song","",CARD);
@@ -489,8 +493,9 @@ static void reply(int fd)
     } else if(!strcmp(op,"clear")) {
         /* its own page: the press that clears is a second one */
         header(out,id,"","");
-        row(out,"info","","Timer Ringtone","Saved","");
-        row(out,"action","clearnow","Clear Ringtone","","");
+        bool saved=ringtone_saved();
+        row(out,"info","","Timer Ringtone",saved?"Saved":"None","");
+        if(saved) row(out,"action","clearnow","Clear Ringtone","","");
     } else if(!strcmp(op,"clearnow")) {
         unlink(SONG_FILE); unlink(CLIP); unlink(OLD_CLIP); unlink(OFFSET);
         header(out,id,"Cleared","");
