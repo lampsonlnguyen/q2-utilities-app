@@ -406,13 +406,13 @@ static void sound_menu(FILE *out,const char *id)
     char path[PATH_SIZE];
     header(out,id,"","");
     bool saved=access(CLIP,R_OK)==0||access(OLD_CLIP,R_OK)==0;
-    row(out,"info","","Timer alarm",saved?"Saved ringtone":"No ringtone saved","");
-    if(saved && selected_song(path,sizeof path)) row(out,"info","","Source song",base(path),"");
-    row(out,"list","folder","Choose song / Make ringtone","",CARD);
-    if(saved && selected_song(path,sizeof path)) row(out,"screen","ringtone","Edit saved ringtone","","");
+    row(out,"info","","Timer Ringtone",saved?"Saved":"None","");
+    if(saved && selected_song(path,sizeof path)) row(out,"info","","Song",base(path),"");
+    row(out,"list","folder","Choose Song","",CARD);
+    if(saved && selected_song(path,sizeof path)) row(out,"screen","ringtone","Edit Ringtone","","");
     if(saved) {
-        row(out,"action","preview","Preview saved ringtone","","");
-        row(out,"action","clear","Clear timer ringtone","","");
+        row(out,"action","preview","Preview Ringtone","","");
+        row(out,"list","clear","Clear Ringtone","","");
     }
 }
 /* Read only one directory. Bound memory to 48 names, and page by a stable
@@ -446,7 +446,7 @@ static void folder(FILE *out,const char *id,const char *path,const char *cursor)
         if(snprintf(full,sizeof full,"%s/%s",path,entries[i].name)>=(int)sizeof full) continue;
         row(out,entries[i].dir?"list":"screen",entries[i].dir?"folder":"ringtone",entries[i].name,"",full);
     }
-    if(!n) row(out,"info","","No music or folders","","");
+    if(!n) row(out,"info","","No Songs","","");
 }
 
 static void reply(int fd)
@@ -485,10 +485,15 @@ static void reply(int fd)
     } else if(!strcmp(op,"sound")) {
         sound_menu(out,id);
     } else if(!strcmp(op,"preview")) {
-        header(out,id,alarm_play()?"Playback requested":"No saved ringtone","");
+        header(out,id,alarm_play()?"Playing":"No Ringtone","");
     } else if(!strcmp(op,"clear")) {
+        /* its own page: the press that clears is a second one */
+        header(out,id,"","");
+        row(out,"info","","Timer Ringtone","Saved","");
+        row(out,"action","clearnow","Clear Ringtone","","");
+    } else if(!strcmp(op,"clearnow")) {
         unlink(SONG_FILE); unlink(CLIP); unlink(OLD_CLIP); unlink(OFFSET);
-        header(out,id,"Selection cleared","");
+        header(out,id,"Cleared","");
     } else if(!strcmp(op,"folder")) {
         char *arg=request+9;
         arg=strchr(arg,'\t');
@@ -502,8 +507,8 @@ static void reply(int fd)
             if(!cursor) cursor="";
             if(decode(arg)&&(!*cursor||decode(cursor))) {
                 folder(out,id,arg,cursor);
-            } else header(out,id,"Invalid path","");
-        } else header(out,id,"Missing path","");
+            } else header(out,id,"Folder unavailable","");
+        } else header(out,id,"Folder unavailable","");
     } else {
         fprintf(out, "Q2SPOT/1\n%s\tunsupported\t\t\n", id);
     }

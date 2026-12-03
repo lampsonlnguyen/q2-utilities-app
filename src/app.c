@@ -1570,6 +1570,8 @@ static void draw_calendar(const struct app *app, uint32_t *pixels, unsigned stri
     }
 }
 
+#define DOT " " GLYPH_DOT " " /* between a second line's parts, as Weather's */
+
 /* --- World Clock drawing (GNOME Clocks two-line rows, Casio codes) --- */
 
 static void format_offset(char *text, size_t size, int minutes)
@@ -1607,8 +1609,8 @@ static void draw_world_clock_row(struct app *app, uint32_t *pixels, unsigned str
     int64_t city_day = wc_days_from_civil(year, (unsigned)month, (unsigned)mday);
     int64_t home_day = wc_days_from_civil(today->tm_year + 1900, (unsigned)today->tm_mon + 1,
                                           (unsigned)today->tm_mday);
-    const char *roll = city_day > home_day ? ", +1 Day" : city_day < home_day ? ", -1 Day" : "";
-    snprintf(sub, sizeof sub, "%s %d %s, %s%s, %s%s", wd[wday], mday, mo[month - 1],
+    const char *roll = city_day > home_day ? DOT "+1 Day" : city_day < home_day ? DOT "-1 Day" : "";
+    snprintf(sub, sizeof sub, "%s %d %s" DOT "%s%s" DOT "%s%s", wd[wday], mday, mo[month - 1],
              offset, wc_is_dst(city, utc) ? " DST" : "", hour >= 6 && hour < 18 ? "Day" : "Night",
              roll);
     draw_row(pixels, stride, item, item->code == app->focus, sub, time, true);
@@ -2001,7 +2003,7 @@ static void draw_world_clock_map(struct app *app, uint32_t *pixels, unsigned str
     snprintf(text, sizeof text, "%s, %s", city->name, city->country);
     line(pixels, stride, BODY, WC_MAP_INFO_Y + 12, text, LOOK.ink);
     format_time(time, sizeof time, hour, min);
-    snprintf(text, sizeof text, "%s (%s), %s", wc_abbreviation(city, utc), offset, time);
+    snprintf(text, sizeof text, "%s (%s)" DOT "%s", wc_abbreviation(city, utc), offset, time);
     line(pixels, stride, BODY, WC_MAP_INFO_Y + 35, text, LOOK.ink);
     int diff = wc_offset_minutes(city, utc) - wc_offset_minutes(&WC_CITIES[0], utc);
     char difftext[48];
@@ -2016,7 +2018,7 @@ static void draw_world_clock_map(struct app *app, uint32_t *pixels, unsigned str
             snprintf(difftext, sizeof difftext, "%dh %s Los Angeles", ad / 60,
                      diff > 0 ? "ahead of" : "behind");
     }
-    snprintf(text, sizeof text, "%s %d %s, %s", wd[wday], mday, mo[month - 1], difftext);
+    snprintf(text, sizeof text, "%s %d %s" DOT "%s", wd[wday], mday, mo[month - 1], difftext);
     line(pixels, stride, SMALL, WC_MAP_INFO_Y + 57, text, LOOK.quiet);
 }
 
@@ -2039,7 +2041,7 @@ static void draw_world_clock_detail(struct app *app, uint32_t *pixels, unsigned 
     snprintf(value, sizeof value, "%s, %d %s %d", wd[wday], mday, months[month - 1], year);
     line(pixels, stride, BODY, 178, value, LOOK.ink);
     format_offset(offset, sizeof offset, wc_offset_minutes(city, utc));
-    snprintf(value, sizeof value, "%s, %s, %s", offset,
+    snprintf(value, sizeof value, "%s" DOT "%s" DOT "%s", offset,
              wc_is_dst(city, utc) ? "Daylight Saving" : "Standard Time",
              hour >= 6 && hour < 18 ? "Day" : "Night");
     line(pixels, stride, SMALL, 206, value, LOOK.quiet);
