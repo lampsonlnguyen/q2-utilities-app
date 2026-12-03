@@ -104,7 +104,7 @@ The store derives the app ID `utilities-app` from this repository name. The ZIP 
 
 ## Credits
 
-[Buddy](https://github.com/DiamondBond/q2-fidget) and [Groovebox](https://github.com/DiamondBond/q2-groovebox) by Diamond Bond are the reference implementations for the Q2 Pod manifest, framebuffer, and input socket. The Q2 startup code is adapted from the Rockbox startup file distributed by Groovebox (GPL-2.0-or-later). The faces in `src/font.h` are made by `tools/font.py` from Liberation Sans (SIL Open Font License 1.1) and TeX Gyre Heros Bold (GUST Font License), which [Q2 Pod](https://github.com/DiamondBond/q2-pod/tree/main/assets/fonts) ships with their licenses. The look in `src/look.c` — the ACCENTS tones from `patch/offsets.inc`, the card theme's rules from `patch/card_theme.c` and the flat palette from `patch/flat.c` — is ported from Q2 Pod.
+[Buddy](https://github.com/DiamondBond/q2-fidget) and [Groovebox](https://github.com/DiamondBond/q2-groovebox) by Diamond Bond are the reference implementations for the Q2 Pod manifest, framebuffer, and input socket. The Q2 startup code is adapted from the Rockbox startup file distributed by Groovebox (GPL-2.0-or-later). The faces in `src/font.h` are made by `tools/font.py` from Liberation Sans ([SIL Open Font License 1.1](tools/LiberationSans-OFL.txt)) and TeX Gyre Heros Bold ([GUST Font License](tools/GUST-FONT-LICENSE.txt)), the faces [Q2 Pod](https://github.com/DiamondBond/q2-pod/tree/main/assets/fonts) ships. The look in `src/look.c` — the ACCENTS tones from `patch/offsets.inc`, the card theme's rules from `patch/card_theme.c` and the flat palette from `patch/flat.c` — is ported from Q2 Pod.
 
 ## Appearance
 
