@@ -195,7 +195,7 @@ void look_read(Look *look, const char *config, const char *card, int hour)
         .hours24 = look_value(config, "SYSSET", "TIME24H", 2, 1),
         .pill = !classic && look_value(config, "IPOD", "ROUNDED", 2, theme == 0),
         .bar_h = classic ? 26 : 30, .row_h = classic ? 32 : 48, .tall_h = classic ? 52 : 64,
-        .list_end = classic ? 282 : 320, .text_x = classic ? 22 : 38,
+        .list_end = classic ? 290 : 300, .text_x = classic ? 22 : 38,
         .page = page, .ink = ink,
         .quiet = light ? 0x6e6e73 : 0x98989d, .rest = light ? 0xe9e9ec : 0x2c2c2e,
         .bar = page, .bar_line = page,

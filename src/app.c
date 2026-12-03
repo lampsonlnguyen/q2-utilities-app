@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "app.h"
-#include "q2pod_scheme.h"
+#include "font.h"
+#include "look.h"
 #include "worldclock.h"
-#include "utility_icons.h"
 
 #include <errno.h>
 #include <math.h>
@@ -11,108 +11,47 @@
 #include <string.h>
 #include <unistd.h>
 
-/* Q2 Pod theme IDs/accent colors: assets/themes and patch/offsets.inc. */
-static uint32_t BG=0, PANEL=0x191919, INK=0xeeeeec, MUTED=0x949294,
-                ACCENT=0xeeeeec, SELECT=0xeeeeec, SELECT_INK=0x161616;
-/* The resolved q2-pod scheme (src/q2pod_scheme.c): bar gradient, selection
- * painter and surfaces for the parsed theme, accent and light/dark half. */
-static Q2PodScheme SCHEME;
-static int config_number(const char *config, const char *section, const char *key,
-                         int fallback, int limit, bool canonical) {
-    bool in_section=false;
-    while (*config) {
-        const char *end=config;
-        while (*end && *end!='\n') ++end;
-        const char *p=config;
-        while (p<end && (*p==' ' || *p=='\t')) ++p;
-        if (p<end && *p=='[') {
-            int i=0;
-            while (p+i<end && section[i] && p[i]==section[i]) ++i;
-            in_section=!section[i];
-        } else if (in_section) {
-            int i=0;
-            while (p+i<end && key[i] && p[i]==key[i]) ++i;
-            if (!key[i]) {
-                p+=i;
-                while (p<end && (*p==' ' || *p=='\t')) ++p;
-                if (p<end && *p++=='=') {
-                    while (p<end && (*p==' ' || *p=='\t')) ++p;
-                    if (canonical && p<end && *p=='0') return fallback;
-                    unsigned value=0; int digits=0;
-                    while (p<end && *p>='0' && *p<='9') {
-                        value=value*10+(unsigned)(*p++-'0');
-                        if (value>=(unsigned)limit) return fallback;
-                        digits=1;
-                    }
-                    if (digits && (p==end || *p=='\r' || *p==' ' || *p=='\t' || *p==';' || *p=='#'))
-                        return (int)value;
-                }
-            }
-        }
-        config=*end?end+1:end;
-    }
-    return fallback;
-}
-void app_theme(const char *config, int hour)
+static Look LOOK;
+static Popup POPUP;
+
+void app_theme(const char *config, const char *card, const char *popup, int hour)
 {
-    static const uint32_t accents[]={0x424242,0xe8123f,0x13838d,0x8c732c,
-        0x2a6ad8,0xc45400,0x903868,0x424242,0x647f34};
-    static const uint32_t bright[]={0xd8d8d8,0xff1448,0x30929b,0x9a8446,
-        0x447cdd,0xcb681e,0x9d4f7a,0xd8d8d8,0x778e4c};
-    int theme=config_number(config,"[IPOD]","THEME",0,3,false);
-    const char *key=theme==0?"MINIMAL_ACCENT":theme==1?"CLASSIC_LIGHT_ACCENT":"ACCENT";
-    int raw_accent=config_number(config,"[IPOD]",key,0,9,false);
-    int accent=raw_accent;
-    if(theme==1)
-        accent=accent==0?4:accent==8?8:accent-1;
-    else if(theme==2 && accent==7)
-        accent=0;
-    int mode=config_number(config,"[IPOD]","LIGHT",0,3,false);
-    bool light=mode==1 || (mode==2 && hour>=7 && hour<19);
-    /* Classic accent 0 is Classic Blue, its own gloss band (accent 9 in
-     * q2pod_scheme); the other Classic values follow the flat mapping
-     * above. Minimal/Modern use the mapped accent. */
-    q2pod_scheme_resolve(theme, theme==1 ? (raw_accent==0 ? 9 : accent) : accent,
-                         light, &SCHEME);
-    BG=SCHEME.paper;
-    PANEL=light?0xe7e7e7:0x191919;
-    INK=SCHEME.ink;
-    MUTED=SCHEME.muted;
-    SELECT=accents[accent]; SELECT_INK=0xffffff;
-    ACCENT=light?accents[accent]:bright[accent];
-    if(theme==0 && (accent==0 || accent==7)) {
-        SELECT=light?0x161616:0xeeeeec;
-        ACCENT=INK; SELECT_INK=BG;
-    }
+    look_read(&LOOK, config, card, hour);
+    look_popup(&POPUP, &LOOK, popup);
 }
 
 enum { RETURN_KEY = 170, CENTRE_KEY = 218, WHEEL_FINE = 16,
-       WHEEL_DEFAULT = 28 * WHEEL_FINE, WHEEL_IDLE_MS = 1000, TASKS_PER_PAGE = 5,
-       WC_ROW_H = 52, WC_ROWS = 5,
+       WHEEL_DEFAULT = 28 * WHEEL_FINE, WHEEL_IDLE_MS = 1000, TOUCH_SLOP = 12,
        /* Tiny world map (WC_MAP): equirectangular, lon -180..180 across,
         * lat 84..-58 down, so 1 degree is about 1 pixel each way. */
        WC_MAP_X = 6, WC_MAP_Y = 30, WC_MAP_W = 363, WC_MAP_H = 170,
        WC_MAP_LAT_TOP = 84, WC_MAP_LAT_SPAN = 142,
-       WC_MAP_STRIP_Y = 202, WC_MAP_INFO_Y = 230, WC_MAP_HINT_Y = 297 };
+       WC_MAP_STRIP_Y = 202, WC_MAP_INFO_Y = 230, WC_MAP_INFO_H = 72 };
 
 struct button {
     int x, y, w, h, code;
-    char label[TASK_LENGTH + 8]; /* "[X] " + a full task name */
+    char label[TASK_LENGTH + 1];
 };
 
-/* Task-options screen: the task name wraps onto up to TASK_LINES lines
- * from y=TASK_TEXT_Y, and the action rows follow it. */
-enum { TASK_TEXT_Y = 34, TASK_LINE_H = 22, TASK_LINES = 6 };
+/* The task's page: its name wraps onto up to TASK_LINES lines under the
+ * title bar, and the action rows follow it. */
+enum { TASK_LINE_H = 24, TASK_LINES = 6 };
 static int wrap_lines(const char *text, int width, char lines[][TASK_LENGTH + 4], int max_lines);
+
+/* Q2 Pod's pop-up, asking before a thing that cannot be undone: its title, then Cancel and the act. */
+enum { POP_ROW = 32, POP_W = 281, POP_X = (WIDTH - POP_W) / 2, POP_ROWS = 2 };
+static int pop_top(void) { return POPUP.style == POPUP_CLASSIC ? POP_ROW + 1 : POP_ROW + 6; }
+static int pop_h(void) { return pop_top() + POP_ROWS * POP_ROW + (POPUP.style == POPUP_CLASSIC ? 0 : 8); }
+static int pop_y(void) { return (HEIGHT - pop_h()) / 2; }
 
 /* The task editor's keyboard: the Q2's own T9 keypad (Shanling's stock
  * kb_default_t9, a 4x4 AWTK keypad, as Q2 Pod shows it, EN being a case
  * key), as Books (q2-books' T9Keypad) draws it too:
  *
- *   ,      abc    def    DEL
+ *   ,      abc    def    Del
  *   ghi    jkl    mno    ABC   (case: abc on the capitals)
  *   pqrs   tuv    wxyz   123   (digits: each key types its number)
- *   .?!    space  Done   CLR
+ *   .?!    space  Done   Clear
  *
  * Letters are multi-tap: the same key again within T9_REPEAT_MS replaces
  * the letter just typed with the key's next one; another key or a pause
@@ -121,13 +60,7 @@ static int wrap_lines(const char *text, int width, char lines[][TASK_LENGTH + 4]
 enum { T9_COMMA, T9_ABC, T9_DEF, T9_DEL, T9_GHI, T9_JKL, T9_MNO, T9_CASE,
        T9_PQRS, T9_TUV, T9_WXYZ, T9_DIGITS, T9_STOPS, T9_SPACE, T9_DONE, T9_CLEAR,
        T9_KEYS, T9_REPEAT_MS = 1200,
-       KB_X = 12, KB_Y = 92, KB_W = 86, KB_H = 52, KB_GAP_X = 2, KB_GAP_Y = 3 };
-
-static bool t9_function(int key)
-{
-    return key == T9_DEL || key == T9_CASE || key == T9_DIGITS || key == T9_DONE ||
-           key == T9_CLEAR;
-}
+       KB_X = 20, KB_Y = 92, KB_W = 82, KB_H = 48, KB_GAP_X = 2, KB_GAP_Y = 3 };
 
 /* The characters a key cycles through (empty for function keys). */
 static void t9_letters(const struct app *app, int key, char *out, size_t size)
@@ -152,12 +85,12 @@ static void t9_letters(const struct app *app, int key, char *out, size_t size)
 static void t9_label(const struct app *app, int key, char *out, size_t size)
 {
     switch (key) {
-    case T9_DEL: snprintf(out, size, "DEL"); break;
+    case T9_DEL: snprintf(out, size, "Del"); break;
     case T9_CASE: snprintf(out, size, "%s", app->t9_upper ? "abc" : "ABC"); break;
     case T9_DIGITS: snprintf(out, size, "%s", app->t9_digits ? "abc" : "123"); break;
     case T9_SPACE: snprintf(out, size, "space"); break;
     case T9_DONE: snprintf(out, size, "Done"); break;
-    case T9_CLEAR: snprintf(out, size, "CLR"); break;
+    case T9_CLEAR: snprintf(out, size, "Clear"); break;
     case T9_COMMA: snprintf(out, size, "%s", app->t9_digits ? "1" : ","); break;
     default: t9_letters(app, key, out, size); break;
     }
@@ -187,11 +120,11 @@ struct layout {
 };
 
 static const char *const titles[] = {
-    "Utilities", "Stopwatch", "Calendar", "To-do", "Calculator",
-    "World Clock", "World Clock", "New task", "Task options", "World map",
+    "Utilities", "Stopwatch", "Calendar", "To-Do List", "Calculator",
+    "World Clock", "World Clock", "New Task", "Task", "Add Time Zone",
     "Clocks & Timers", "Tools & Calculators", "Pomodoro", "Metronome",
     "Timer", "Unit Converter", "Random Generator", "Date Calculator",
-    "Engineering", "Event Counter"
+    "Engineering", "Event Counter", "Edit Ringtone", "Google Calendar", "Calendar"
 };
 
 static const char *const months[] = {
@@ -201,7 +134,7 @@ static const char *const months[] = {
 
 void app_wheel_config(struct app *app, const char *config)
 {
-    int percent = config_number(config, "[Q2POD]", "WHEELSENSITIVITY", 50, 201, true);
+    int percent = look_value(config, "Q2POD", "WHEELSENSITIVITY", 201, 50);
     if (percent < 10 || percent % 10)
         percent = 50;
     int units = (WHEEL_DEFAULT * 50 + percent / 2) / percent;
@@ -212,12 +145,54 @@ void app_wheel_config(struct app *app, const char *config)
 static void screen(struct app *app, enum screen next)
 {
     app->screen = next;
-    app->focus = app->wheel = 0;
+    app->focus = app->wheel = app->list_top = 0;
+    app->confirm = CONFIRM_NONE;
     app->touch_button = -1;
     if (next == HOME)
         app->focus = app->home_focus;
-    if (next == WORLD_CLOCK)
-        app->wc_top = 0;
+}
+
+/* To-Do List and World Clock: rows, the last one adding another, that scroll. */
+static bool list_screen(const struct app *app)
+{
+    return app->screen == TODO || app->screen == WORLD_CLOCK;
+}
+
+static int list_rows(const struct app *app)
+{
+    return app->screen == WORLD_CLOCK ? app->wc_count + 1 : app->task_count + (app->task_count < TASK_LIMIT);
+}
+
+static int list_row_h(const struct app *app, int row)
+{
+    return app->screen == WORLD_CLOCK && row < app->wc_count ? LOOK.tall_h : LOOK.row_h;
+}
+
+/* The first row to show above row, whole. */
+static int list_top_for(const struct app *app, int row)
+{
+    int top = row, room = LOOK.list_end - LOOK.bar_h - list_row_h(app, row);
+    while (top > 0 && (room -= list_row_h(app, top - 1)) >= 0)
+        --top;
+    return top;
+}
+
+static void list_reveal(struct app *app)
+{
+    int first = list_top_for(app, app->focus);
+    if (app->list_top > app->focus)
+        app->list_top = app->focus;
+    if (app->list_top < first)
+        app->list_top = first;
+}
+
+static void list_open(struct app *app, enum screen next, int row)
+{
+    int last;
+    screen(app, next);
+    last = list_rows(app) - 1;
+    app->focus = row < last ? row : last;
+    list_reveal(app);
 }
 
 static void wc_load(struct app *app)
@@ -265,9 +240,7 @@ static void wc_add(struct app *app)
         app->wc_saved[app->wc_count++] = city;
         app->wc_save_failed = !wc_save(app);
     }
-    screen(app, WORLD_CLOCK);
-    app->focus = row;
-    app->wc_top = row >= WC_ROWS ? row - WC_ROWS + 1 : 0;
+    list_open(app, WORLD_CLOCK, row);
 }
 
 void app_init(struct app *app, const char *task_path)
@@ -450,6 +423,18 @@ static void calculate(struct app *app, int key)
     app->entering = false;
 }
 
+static const char *calculator_label(char key)
+{
+    static char one[2];
+    switch (key) {
+    case '/': return GLYPH_DIVIDE;
+    case '*': return GLYPH_TIMES;
+    case '-': return GLYPH_MINUS;
+    case '<': return "Del";
+    default: one[0] = key; return one;
+    }
+}
+
 static void button(struct layout *layout, int x, int y, int w, int h, int code, const char *label)
 {
     struct button *item = &layout->items[layout->count++];
@@ -457,38 +442,44 @@ static void button(struct layout *layout, int x, int y, int w, int h, int code, 
     snprintf(item->label, sizeof item->label, "%s", label);
 }
 
+/* Row i of a list of one-line rows. */
+static void row_button(struct layout *layout, int i, int code, const char *label)
+{
+    button(layout, 0, LOOK.bar_h + i * LOOK.row_h, WIDTH, LOOK.row_h, code, label);
+}
+
 static void make_layout(const struct app *app, struct layout *layout)
 {
     layout->count = 0;
     switch (app->screen) {
     case HOME: {
-        /* q2-pod lists: 32 px full-width rows from below the 26 px bar.
-         * World Clock sits after Stopwatch as the Clock grouping; the
+        /* World Clock sits after Stopwatch as the Clock grouping; the
          * other tools keep their relative order. */
         /* Keep unfinished utilities and their code available for future work,
          * but do not expose their category submenus to users yet. */
         static const enum screen order[] = {STOPWATCH, COUNTDOWN, WORLD_CLOCK, CALENDAR, TODO, CALCULATOR};
         for (unsigned i = 0; i < sizeof order / sizeof order[0]; ++i)
-            button(layout, 0, 26 + (int)i * 32, WIDTH, 32, order[i], titles[order[i]]);
+            row_button(layout, (int)i, order[i], titles[order[i]]);
         break;
     }
     case TIME_GROUP: {
         static const enum screen order[]={POMODORO,METRONOME,COUNTDOWN};
         for(int i=0;i<3;i++)
-            button(layout,0,26+i*36,WIDTH,36,order[i],titles[order[i]]);
+            row_button(layout,i,order[i],titles[order[i]]);
         break;
     }
     case TOOL_GROUP: {
         static const enum screen order[]={CONVERTER,RANDOMIZER,DATE_CALC,ENGINEERING,EVENT_COUNTER};
         for(int i=0;i<5;i++)
-            button(layout,0,26+i*36,WIDTH,36,order[i],titles[order[i]]);
+            row_button(layout,i,order[i],titles[order[i]]);
         break;
     }
     case RINGTONE: break;
     case COUNTDOWN:
         for (int i=0;i<3;i++) button(layout,12+i*117,45,117,146,i,"");
-        button(layout,20,218,150,54,3,"Cancel");
-        button(layout,205,218,150,54,4,app->extra.countdown.running?"Pause":"Start");
+        button(layout,20,218,150,54,3,app->timer_alarm?"Dismiss":"Cancel");
+        button(layout,205,218,150,54,4,app->timer_alarm?"Done":app->extra.countdown.running?"Pause":
+                                        app->timer_started?"Resume":"Start");
         break;
     case POMODORO: case METRONOME: case CONVERTER:
     case RANDOMIZER: case DATE_CALC: case ENGINEERING: case EVENT_COUNTER: {
@@ -516,7 +507,7 @@ static void make_layout(const struct app *app, struct layout *layout)
             /* Keep PR #9's classic swinging-pendulum metronome and its
              * dedicated lower controls instead of covering the pyramid. */
             for(int i=0;i<count;i++)
-                button(layout,15+(i%3)*116,226+(i/3)*32,110,28,i,
+                button(layout,22+(i%4)*84,222+(i/4)*36,80,32,i,
                        extra_button_label(&app->extra,kind,i));
         } else if(kind==TOOL_COUNTDOWN) {
             for(int i=0;i<2;i++)
@@ -528,15 +519,15 @@ static void make_layout(const struct app *app, struct layout *layout)
         } else if(kind==TOOL_CONVERTER) {
             const ConverterState *s=&app->extra.converter;
             char label[40];
-            button(layout,10,118,174,34,0,converter_category(s));
-            button(layout,191,118,174,34,1,"Swap");
+            button(layout,18,98,167,30,0,converter_category(s));
+            button(layout,190,98,167,30,1,"Swap");
             snprintf(label,sizeof label,"From: %s",converter_unit(s,false));
-            button(layout,10,155,174,34,2,label);
+            button(layout,18,132,167,30,2,label);
             snprintf(label,sizeof label,"To: %s",converter_unit(s,true));
-            button(layout,191,155,174,34,3,label);
+            button(layout,190,132,167,30,3,label);
             static const int keys[]={11,12,13,17,8,9,10,16,5,6,7,15,4,14};
             for(int i=0;i<14;i++)
-                button(layout,10+(i%4)*90,192+(i/4)*31,85,28,keys[i],
+                button(layout,18+(i%4)*86,168+(i/4)*32,81,28,keys[i],
                        extra_button_label(&app->extra,kind,keys[i]));
         } else if(kind==TOOL_ENGINEERING) {
             for(int i=0;i<2;i++)
@@ -568,15 +559,16 @@ static void make_layout(const struct app *app, struct layout *layout)
         }
         break;
     }
-    case WORLD_CLOCK: {
-        /* 52 px detail rows (GNOME Clocks-style two-line rows): five
-         * visible at a time, the list scrolls under the focus. The
-         * 34 px strip below the rows opens the world map picker. */
-        for (int i = 0; i < WC_ROWS && app->wc_top + i < app->wc_count; ++i)
-            button(layout, 0, 26 + i * WC_ROW_H, WIDTH, WC_ROW_H,
-                   app->wc_top + i, "");
-        button(layout, 0, 26 + WC_ROWS * WC_ROW_H, WIDTH,
-               HEIGHT - 26 - WC_ROWS * WC_ROW_H, app->wc_count, "Add time zone");
+    case WORLD_CLOCK: case TODO: {
+        int y = LOOK.bar_h, rows = list_rows(app);
+        for (int row = app->list_top; row < rows && y < HEIGHT; ++row) {
+            int h = list_row_h(app, row);
+            bool add = row == rows - 1 && row == (app->screen == TODO ? app->task_count : app->wc_count);
+            button(layout, 0, y, WIDTH, h, row,
+                   add ? app->screen == TODO ? "New Task" : "Add Time Zone"
+                       : app->screen == TODO ? app->tasks[row].text : WC_CITIES[app->wc_saved[row]].name);
+            y += h;
+        }
         break;
     }
     case WC_DETAIL:
@@ -586,51 +578,37 @@ static void make_layout(const struct app *app, struct layout *layout)
         /* The map picker has no list buttons; its input is separate. */
         break;
     case STOPWATCH:
-        button(layout, 267, 254, 88, 60, 0, app->running ? "Pause" : "Start");
-        button(layout, 20, 254, 88, 60, app->running?1:2, app->running?"Lap":"Reset");
+        button(layout, 259, 254, 96, 60, 0, app->running ? "Pause" : "Start");
+        button(layout, 20, 254, 96, 60, app->running?1:2, app->running?"Lap":"Reset");
         break;
     case CALENDAR:
         for(int day=1;day<=days_in_month(app->year,app->month);++day) {
             int cell=first_weekday(app->year,app->month)+day-1;
             button(layout,19+cell%7*48,68+cell/7*24,48,24,100+day,"");
         }
-        button(layout, 18, 247, 108, 42, -1, "< Month");
-        button(layout, 134, 247, 107, 42, 0, "Today");
-        button(layout, 249, 247, 108, 42, 1, "Month >");
-        button(layout, 18, 291, 339, 28, 2, "Google Calendar");
+        button(layout, 18, 232, 108, 36, -1, "Previous");
+        button(layout, 134, 232, 107, 36, 0, "Today");
+        button(layout, 249, 232, 108, 36, 1, "Next");
+        button(layout, 88, 276, 199, 34, 2, "Google Calendar");
         break;
     case CAL_AGENDA:
-        button(layout,18,280,160,32,-1,"Previous");
-        button(layout,197,280,160,32,1,"Next");
+        if(app->calendar_page>0) button(layout,36,274,140,36,-1,"Previous");
+        if(app->calendar_agenda_count>(unsigned)(app->calendar_page+1)*6)
+            button(layout,199,274,140,36,1,"Next");
         break;
     case CAL_SETTINGS:
-        button(layout,0,62,WIDTH,34,1,"Connect Google Calendar");
-        button(layout,0,96,WIDTH,34,3,"Sync Now");
-        button(layout,0,130,WIDTH,34,5,"Disconnect");
+        button(layout,0,LOOK.bar_h,WIDTH,LOOK.tall_h,1,"Connect Google Calendar");
+        button(layout,0,LOOK.bar_h+LOOK.tall_h,WIDTH,LOOK.tall_h,3,"Sync Now");
+        button(layout,0,LOOK.bar_h+2*LOOK.tall_h,WIDTH,LOOK.row_h,5,"Disconnect");
         break;
-    case TODO: {
-        int start = app->task_page * TASKS_PER_PAGE;
-        for (int i = start; i < app->task_count && i < start + TASKS_PER_PAGE; ++i) {
-            char label[TASK_LENGTH + 8];
-            snprintf(label, sizeof label, "[%c] %s", app->tasks[i].done ? 'X' : ' ', app->tasks[i].text);
-            button(layout, 0, 26 + (i - start) * 32, WIDTH, 32, i, label);
-        }
-        if (app->task_count < TASK_LIMIT)
-            button(layout, 18, 243, 130, 44, -1, "+ New task");
-        if (start)
-            button(layout, 156, 243, 95, 44, -2, "< Page");
-        if (start + TASKS_PER_PAGE < app->task_count)
-            button(layout, 259, 243, 98, 44, -3, "Page >");
-        break;
-    }
     case TASK_ACTIONS: {
         /* List rows below the wrapped task text. */
         char lines[TASK_LINES][TASK_LENGTH + 4];
-        int top = TASK_TEXT_Y + TASK_LINE_H *
-                  wrap_lines(app->tasks[app->task_index].text, WIDTH - 40, lines, TASK_LINES) + 8;
-        button(layout, 0, top, WIDTH, 32, 0,
-               app->tasks[app->task_index].done ? "Mark open" : "Mark done");
-        button(layout, 0, top + 32, WIDTH, 32, 1, "Delete task");
+        int top = LOOK.bar_h + 8 + TASK_LINE_H *
+                  wrap_lines(app->tasks[app->task_index].text, WIDTH - 2 * LOOK.text_x, lines, TASK_LINES) + 8;
+        button(layout, 0, top, WIDTH, LOOK.row_h, 0,
+               app->tasks[app->task_index].done ? "Mark Open" : "Mark Done");
+        button(layout, 0, top + LOOK.row_h, WIDTH, LOOK.row_h, 1, "Delete Task");
         break;
     }
     case EDIT_TASK:
@@ -645,8 +623,7 @@ static void make_layout(const struct app *app, struct layout *layout)
     case CALCULATOR: {
         const char *keys = "789/456*123-0.=+C<";
         for (int i = 0; keys[i]; ++i) {
-            char label[] = {keys[i], 0};
-            button(layout, 18 + i % 4 * 86, 96 + i / 4 * 39, 81, 34, keys[i], label);
+            button(layout, 18 + i % 4 * 86, 96 + i / 4 * 39, 81, 34, keys[i], calculator_label(keys[i]));
         }
         break;
     }
@@ -673,9 +650,7 @@ static void task_action(struct app *app, int code)
         }
         app->tasks[index] = old;
     }
-    if (app->task_page && app->task_page * TASKS_PER_PAGE >= app->task_count)
-        --app->task_page;
-    screen(app, TODO);
+    list_open(app, TODO, index);
 }
 
 static void save_draft(struct app *app)
@@ -693,8 +668,7 @@ static void save_draft(struct app *app)
     if (app->save_failed)
         --app->task_count;
     else {
-        app->task_page = (app->task_count - 1) / TASKS_PER_PAGE;
-        screen(app, TODO);
+        list_open(app, TODO, app->task_count - 1);
     }
 }
 
@@ -743,6 +717,12 @@ static void edit_task(struct app *app, int key, int64_t now)
     }
     app->t9_last = key;
     app->t9_at = now;
+}
+
+static void ask(struct app *app, int about)
+{
+    app->confirm = about;
+    app->confirm_act = false; /* Cancel first */
 }
 
 static void activate(struct app *app, int code, int64_t now, const struct tm *today)
@@ -796,9 +776,12 @@ static void activate(struct app *app, int code, int64_t now, const struct tm *to
     case CAL_AGENDA:
         if(code<0 && app->calendar_page>0) --app->calendar_page;
         if(code>0 && app->calendar_agenda_count>(unsigned)(app->calendar_page+1)*6) ++app->calendar_page;
+        /* The wheel stays on the button just used, or on the one that is left. */
+        app->focus=code>0 && app->calendar_agenda_count>(unsigned)(app->calendar_page+1)*6;
         break;
     case CAL_SETTINGS:
         if(code==4) app->calendar_auto=!app->calendar_auto;
+        else if(code==5) ask(app,CONFIRM_DISCONNECT);
         else app->calendar_request=code;
         break;
     case CALENDAR:
@@ -811,8 +794,8 @@ static void activate(struct app *app, int code, int64_t now, const struct tm *to
         break;
     case WORLD_CLOCK:
         if (code == app->wc_count) {
-            /* The footer button: open the map on the city the list was
-             * on (wc_selected tracks the focused city; LAX at first). */
+            /* Add Time Zone: the map on the city the list was on
+             * (wc_selected tracks the focused city; LAX at first). */
             int pos = wc_map_position(&WC_CITIES[app->wc_selected]);
             screen(app, WC_MAP);
             app->wc_map = pos;
@@ -827,21 +810,23 @@ static void activate(struct app *app, int code, int64_t now, const struct tm *to
     case WC_MAP:
         break;
     case TODO:
-        if (code == -1) {
+        if (code == app->task_count) {
             app->draft[0] = '\0';
             t9_reset(app);
             app->save_failed = false;
             screen(app, EDIT_TASK);
             app->focus = T9_ABC; /* the wheel starts on abc, as Q2's T9 */
-        } else if (code < 0) {
-            app->task_page += code == -2 ? -1 : 1;
-            screen(app, TODO);
         } else {
             app->task_index = code;
             screen(app, TASK_ACTIONS);
         }
         break;
-    case TASK_ACTIONS: task_action(app, code); break;
+    case TASK_ACTIONS:
+        if (code)
+            ask(app, CONFIRM_DELETE);
+        else
+            task_action(app, code);
+        break;
     case EDIT_TASK: edit_task(app, code, now); break;
     case CALCULATOR: calculate(app, code); break;
     case RINGTONE: break; /* Dedicated input handler. */
@@ -858,19 +843,32 @@ static int hit(const struct layout *layout, int x, int y)
     return -1;
 }
 
-static void wheel_move(struct app *app, int travel, int64_t now)
+/* The rows a wheel message moves by, up being 1; what is short of one is kept for the next. */
+static int wheel_steps(struct app *app, int travel, int64_t now)
 {
     if (!travel)
-        return;
+        return 0;
     /* The card-app protocol sends signed travel, without wheel-lift events. */
     if (now - app->wheel_at >= WHEEL_IDLE_MS ||
         (app->wheel > 0 && travel < 0) || (app->wheel < 0 && travel > 0))
         app->wheel = 0;
     app->wheel_at = now;
     int64_t travel_fine = (int64_t)travel * WHEEL_FINE + app->wheel;
-    int step = (int)(travel_fine / app->wheel_units);
     app->wheel = (int)(travel_fine % app->wheel_units);
+    return (int)(travel_fine / app->wheel_units);
+}
 
+static void wc_follow(struct app *app)
+{
+    if (app->screen == WORLD_CLOCK && app->focus < app->wc_count)
+        app->wc_selected = app->wc_saved[app->focus];
+}
+
+static void wheel_move(struct app *app, int travel, int64_t now)
+{
+    int step = wheel_steps(app, travel, now);
+    if (!step)
+        return;
     if (app->screen == STOPWATCH) {
         int mode=(app->stopwatch_mode-step)%3;
         app->stopwatch_mode=mode<0?mode+3:mode;
@@ -882,46 +880,42 @@ static void wheel_move(struct app *app, int travel, int64_t now)
         return;
     }
 
-    bool world_clock = app->screen == WORLD_CLOCK;
     struct layout layout;
     make_layout(app, &layout);
-    int count = world_clock ? app->wc_count + 1 : layout.count;
+    int count = list_screen(app) ? list_rows(app) : layout.count;
     if (!count)
         return;
     int next = app->focus - step;
     app->focus = next < 0 ? 0 : next >= count ? count - 1 : next;
-    if (world_clock) {
-        if (app->focus < app->wc_count)
-            app->wc_selected = app->wc_saved[app->focus];
-        if (app->focus < app->wc_top)
-            app->wc_top = app->focus;
-        if (app->focus >= app->wc_top + WC_ROWS)
-            app->wc_top = app->focus - WC_ROWS + 1;
+    if (list_screen(app)) {
+        list_reveal(app);
+        wc_follow(app);
     }
 }
 
-/* World Clock input: focus is the city index (0..15), or WC_CITY_COUNT
- * for the World map footer button, and the 5-row window scrolls under
- * it. wc_selected tracks the focused city so the map picker opens on it. */
-static void world_clock_input(struct app *app, const char *message, int64_t now)
+/* To-Do List and World Clock: a drag scrolls the rows, a tap opens one. */
+static void list_input(struct app *app, const char *message, int64_t now)
 {
     struct layout layout;
     make_layout(app, &layout);
     char phase;
     int a, b;
     if (sscanf(message, "t %c %d %d", &phase, &a, &b) == 3) {
-        int index = hit(&layout, a, b);
         if (phase == 'd') {
             app->wheel = 0;
-            app->touch_button = index;
-        }
-        if (phase == 'u') {
-            bool pressed = index >= 0 && index == app->touch_button;
+            app->touch_button = hit(&layout, a, b);
+            app->touch_y = b;
+            app->touch_top = app->list_top;
+        } else if (phase == 'm' && (app->touch_button < 0 || abs(b - app->touch_y) > TOUCH_SLOP)) {
+            int top = app->touch_top + (app->touch_y - b) / LOOK.row_h, last = list_top_for(app, list_rows(app) - 1);
+            app->touch_button = -1;
+            app->list_top = top < 0 ? 0 : top > last ? last : top;
+        } else if (phase == 'u') {
+            bool pressed = app->touch_button >= 0 && hit(&layout, a, b) == app->touch_button;
             app->touch_button = -1;
             if (pressed) {
-                app->focus = layout.items[index].code;
-                if (app->focus < app->wc_count)
-                    app->wc_selected = app->wc_saved[app->focus];
+                app->focus = layout.items[hit(&layout, a, b)].code;
+                wc_follow(app);
                 activate(app, app->focus, now, NULL);
             }
         }
@@ -933,6 +927,39 @@ static void world_clock_input(struct app *app, const char *message, int64_t now)
         else if (a == RETURN_KEY)
             screen(app, HOME);
     }
+}
+
+static void confirm_input(struct app *app, const char *message, int64_t now)
+{
+    char phase;
+    int a, b, travel, about = app->confirm;
+    bool chosen = false;
+    if (sscanf(message, "w %d", &travel) == 1) {
+        int step = wheel_steps(app, travel, now);
+        if (step)
+            app->confirm_act = step < 0;
+        return;
+    }
+    if (sscanf(message, "t %c %d %d", &phase, &a, &b) == 3 && phase == 'u') {
+        int row = b - pop_y() - pop_top();
+        if (a < POP_X || a >= POP_X + POP_W || row < 0 || row >= POP_ROWS * POP_ROW)
+            return;
+        app->confirm_act = row >= POP_ROW;
+        chosen = true;
+    } else if (sscanf(message, "k %c %d", &phase, &a) == 2 && phase == 'u') {
+        if (a == RETURN_KEY)
+            app->confirm = CONFIRM_NONE;
+        chosen = a == CENTRE_KEY;
+    }
+    if (!chosen)
+        return;
+    app->confirm = CONFIRM_NONE;
+    if (!app->confirm_act)
+        return;
+    if (about == CONFIRM_DELETE)
+        task_action(app, 1);
+    else
+        app->calendar_request = 5;
 }
 
 /* World map picker input: the wheel steps the pin west to east through
@@ -964,7 +991,7 @@ static void world_clock_map_input(struct app *app, const char *message)
         else if (a >= WC_MAP_X && a < WC_MAP_X + WC_MAP_W &&
                  b >= WC_MAP_STRIP_Y && b < WC_MAP_INFO_Y)
             region = 1;
-        else if (b >= WC_MAP_INFO_Y && b < WC_MAP_HINT_Y)
+        else if (b >= WC_MAP_INFO_Y && b < WC_MAP_INFO_Y + WC_MAP_INFO_H)
             region = 2;
         if (phase == 'd') {
             app->wheel = 0;
@@ -990,7 +1017,7 @@ static void world_clock_map_input(struct app *app, const char *message)
         if (a == CENTRE_KEY) {
             wc_add(app);
         } else if (a == RETURN_KEY) {
-            screen(app, WORLD_CLOCK);
+            list_open(app, WORLD_CLOCK, 0);
         }
     }
 }
@@ -1040,12 +1067,7 @@ static void timer_input(struct app *app,const char *message,int64_t now)
 {
     int travel, a,b; char phase;
     if(sscanf(message,"w %d",&travel)==1) {
-        if(now-app->wheel_at>=WHEEL_IDLE_MS ||
-           (app->wheel>0 && travel<0)||(app->wheel<0 && travel>0)) app->wheel=0;
-        app->wheel_at=now;
-        int64_t fine=(int64_t)travel*WHEEL_FINE+app->wheel;
-        int step=(int)(fine/app->wheel_units);
-        app->wheel=(int)(fine%app->wheel_units);
+        int step=wheel_steps(app,travel,now);
         if(app->timer_edit) timer_adjust(app,app->focus,-step);
         else {
             int min=app->timer_started||app->timer_alarm?3:0;
@@ -1063,14 +1085,14 @@ static void timer_input(struct app *app,const char *message,int64_t now)
         int index=hit(&layout,a,b);
         if(phase=='d') {
             app->touch_button=index;
-            app->timer_touch_y=b;
+            app->touch_y=b;
         } else if(phase=='u') {
             int field=app->touch_button;
             app->touch_button=-1;
             if(field<0) return;
             if(field<3 && !app->timer_started && !app->timer_alarm) {
                 app->focus=field;
-                int dy=app->timer_touch_y-b;
+                int dy=app->touch_y-b;
                 if(dy>12||dy<-12) timer_adjust(app,field,dy/12);
                 else if(index==field && b<77) timer_adjust(app,field,-1);
                 else if(index==field && b>153) timer_adjust(app,field,1);
@@ -1109,11 +1131,7 @@ static void clip_input(struct app *app,const char *message,int64_t now)
         return;
     }
     if(sscanf(message,"w %d",&travel)==1) {
-        if(now-app->wheel_at>=WHEEL_IDLE_MS) app->wheel=0;
-        app->wheel_at=now;
-        int64_t fine=(int64_t)travel*WHEEL_FINE+app->wheel;
-        int step=(int)(fine/app->wheel_units);
-        app->wheel=(int)(fine%app->wheel_units);
+        int step=wheel_steps(app,travel,now);
         if(app->clip_edit && app->clip_focus<3) {
             if(app->clip_focus==0) {
                 app->clip_start=clip_clamp(app->clip_start-step,0,app->clip_duration-app->clip_length);
@@ -1164,6 +1182,7 @@ static void clip_input(struct app *app,const char *message,int64_t now)
 }
 void app_input(struct app *app, const char *message, int64_t now, const struct tm *today)
 {
+    if(app->confirm) { confirm_input(app,message,now); return; }
     if(app->screen==RINGTONE) { clip_input(app,message,now); return; }
     if(app->screen==COUNTDOWN) { timer_input(app,message,now); return; }
     int travel;
@@ -1172,8 +1191,8 @@ void app_input(struct app *app, const char *message, int64_t now, const struct t
         return;
     }
 
-    if (app->screen == WORLD_CLOCK) {
-        world_clock_input(app, message, now);
+    if (list_screen(app)) {
+        list_input(app, message, now);
         return;
     }
     if (app->screen == WC_MAP) {
@@ -1212,12 +1231,11 @@ void app_input(struct app *app, const char *message, int64_t now, const struct t
                 screen(app,CALENDAR);
             else if (app->screen == WC_DETAIL) {
                 /* Back to the list, focused on the city just viewed. */
-                screen(app, WORLD_CLOCK);
-                for (int i = 0; i < app->wc_count; ++i)
-                    if (app->wc_saved[i] == app->wc_selected) app->focus = i;
-                app->wc_top = app->focus >= WC_ROWS ? app->focus - WC_ROWS + 1 : 0;
+                int row = 0;
+                while (row < app->wc_count && app->wc_saved[row] != app->wc_selected) ++row;
+                list_open(app, WORLD_CLOCK, row);
             } else if (app->screen == EDIT_TASK || app->screen == TASK_ACTIONS)
-                screen(app, TODO);
+                list_open(app, TODO, app->screen == TASK_ACTIONS ? app->task_index : app->task_count);
             else if (app->screen == POMODORO || app->screen == METRONOME ||
                      app->screen == COUNTDOWN)
                 screen(app,TIME_GROUP);
@@ -1231,65 +1249,18 @@ void app_input(struct app *app, const char *message, int64_t now, const struct t
     }
 }
 
-#include "font.h"
-#include "stopwatch_digits.h"
+/* Q2 Pod's own faces, by what they write: rows and lines, second lines, titles and buttons, a tool's
+ * result, the clocks' digits. */
+enum role { BODY, SMALL, TITLE, BIG, DIGITS };
+enum align { LEFT, CENTRE, RIGHT };
 
-static void fill(uint32_t *pixels, unsigned stride, int x, int y, int w, int h, uint32_t color)
+static const Face *face(enum role role)
 {
-    /* Logical (x, y) is (HEIGHT - 1 - y, x) in the Q2 portrait buffer. */
-    int left = HEIGHT - y - h;
-    int right = HEIGHT - y;
-    for (int column = x; column < x + w; ++column) {
-        uint32_t *row = pixels + column * stride;
-        for (int px = left; px < right; ++px)
-            row[px] = 0xff000000u | color;
-    }
-}
-
-/* Twelve-pixel icon font: only 360 bytes of immutable monochrome masks. */
-static void draw_font_icon(uint32_t *pixels,unsigned stride,int x,int y,
-                           UtilityIcon icon,uint32_t color)
-{
-    if(icon<0||icon>=ICON_COUNT)return;
-    for(int row=0;row<12;row++) {
-        const uint16_t bits=icon_font_12x12[icon][row];
-        for(int col=0;col<12;col++)
-            if(bits & (1u<<(11-col)))
-                fill(pixels,stride,x+col,y+row,1,1,color);
-    }
-}
-static UtilityIcon menu_icon(enum screen item)
-{
-    switch(item) {
-    case STOPWATCH:return ICON_STOPWATCH;
-    case WORLD_CLOCK:return ICON_WORLD;
-    case CALENDAR:return ICON_CALENDAR;
-    case TODO:return ICON_TODO;
-    case CALCULATOR:return ICON_CALC;
-    case TIME_GROUP:return ICON_TIMERS;
-    case TOOL_GROUP:return ICON_TOOLS;
-    case POMODORO:return ICON_POMO;
-    case METRONOME:return ICON_METRO;
-    case COUNTDOWN:return ICON_COUNTDOWN;
-    case CONVERTER:return ICON_CONVERTER;
-    case RANDOMIZER:return ICON_RANDOM;
-    case DATE_CALC:return ICON_DATE;
-    case ENGINEERING:return ICON_ENGINEERING;
-    case EVENT_COUNTER:return ICON_COUNTER;
-    default:return ICON_TOOLS;
-    }
-}
-static int glyph(unsigned char c)
-{
-    return c >= 32 && c <= 126 ? c - 32 : '?' - 32;
-}
-
-static int text_width(const char *text)
-{
-    int width = 0;
-    for (; *text; ++text)
-        width += f20_adv[glyph((unsigned char)*text)];
-    return width;
+    static const Face faces[2][5] = {
+        {FACE_R17, FACE_R14, FACE_B18, FACE_R28, FACE_RD},
+        {FACE_H19, FACE_R14, FACE_H15, FACE_H26, FACE_HD},
+    };
+    return &faces[LOOK.classic][role];
 }
 
 static uint32_t blend(uint32_t bg, uint32_t fg, unsigned alpha)
@@ -1299,59 +1270,132 @@ static uint32_t blend(uint32_t bg, uint32_t fg, unsigned alpha)
     return (rb & 0xff00ff) | (g & 0x00ff00);
 }
 
-static void draw_text_fitted(uint32_t *pixels, unsigned stride, int x, int y, int max_width,
-                             const char *text, uint32_t color)
+static void fill(uint32_t *pixels, unsigned stride, int x, int y, int w, int h, uint32_t color)
 {
-    bool narrow = text_width(text) > max_width;
-    for (; *text; ++text) {
-        int index = glyph((unsigned char)*text);
-        int w = f20_adv[index];
-        int advance = narrow ? w * 2 / 3 : w;
-        if (x + advance > WIDTH || y + F20_H > HEIGHT)
-            break;
-        const unsigned char *bitmap = f20_px + f20_off[index];
-        for (int r = 0; r < F20_H; ++r) {
-            for (int c = 0; c < advance; ++c) {
-                unsigned alpha = bitmap[r * w + c * w / advance];
-                if (alpha) {
-                    uint32_t *pixel = &pixels[(x + c) * stride + (HEIGHT - 1 - y - r)];
-                    *pixel = 0xff000000u | (alpha == 255 ? color : blend(*pixel, color, alpha));
-                }
-            }
-        }
-        x += advance;
+    /* Logical (x, y) is (HEIGHT - 1 - y, x) in the Q2 portrait buffer. */
+    int left = y + h > HEIGHT ? 0 : HEIGHT - y - h;
+    int right = HEIGHT - y;
+    for (int column = x; column < x + w; ++column) {
+        uint32_t *row = pixels + column * stride;
+        for (int px = left; px < right; ++px)
+            row[px] = 0xff000000u | color;
     }
 }
 
-/* Copy text into out, cut with "..." so it fits max_width; tail keeps
- * the end instead (the task editor shows what was just typed). */
-static void fit_text(char *out, size_t size, const char *text, int max_width, bool tail)
+static void plot(uint32_t *pixels, unsigned stride, int x, int y, uint32_t color, unsigned alpha)
 {
+    if (!alpha || x < 0 || x >= WIDTH || y < 0 || y >= HEIGHT)
+        return;
+    uint32_t *pixel = &pixels[x * stride + HEIGHT - 1 - y];
+    *pixel = 0xff000000u | (alpha == 255 ? color : blend(*pixel, color, alpha));
+}
+
+/* Coverage of a rounded box's pixel, four samples each way at the corners. */
+static unsigned round_alpha(int x, int y, int w, int h, int radius)
+{
+    if (x < 0 || y < 0 || x >= w || y >= h)
+        return 0;
+    int cx = x < radius ? radius : x >= w - radius ? w - radius : -1;
+    int cy = y < radius ? radius : y >= h - radius ? h - radius : -1;
+    if (cx < 0 || cy < 0)
+        return 255;
+    int hits = 0, from = 2 * x + 1 - 2 * cx, down = 2 * y + 1 - 2 * cy, away = from * from + down * down;
+    if (away <= (2 * radius - 2) * (2 * radius - 2) || away >= (2 * radius + 2) * (2 * radius + 2))
+        return away <= radius * radius * 4 ? 255 : 0; /* well inside or outside */
+    for (int sy = 0; sy < 4; sy++)
+        for (int sx = 0; sx < 4; sx++) {
+            int dx = x * 8 + sx * 2 + 1 - cx * 8, dy = y * 8 + sy * 2 + 1 - cy * 8;
+            hits += dx * dx + dy * dy <= radius * radius * 64;
+        }
+    return (unsigned)(hits * 255 / 16);
+}
+
+static void round_fill(uint32_t *pixels, unsigned stride, int x, int y, int w, int h, int radius, uint32_t color)
+{
+    for (int row = 0; row < h; row++)
+        for (int col = 0; col < w; col++)
+            plot(pixels, stride, x + col, y + row, color, round_alpha(col, row, w, h, radius));
+}
+
+static void disc(uint32_t *pixels, unsigned stride, int cx, int cy, int r, uint32_t color)
+{
+    round_fill(pixels, stride, cx - r, cy - r, 2 * r + 1, 2 * r + 1, r, color);
+}
+
+/* A line with round ends, width px thick. */
+static void stroke(uint32_t *pixels, unsigned stride, int x0, int y0, int x1, int y1, float width, uint32_t color)
+{
+    float dx = (float)(x1 - x0), dy = (float)(y1 - y0), length2 = dx * dx + dy * dy;
+    for (int y = (y0 < y1 ? y0 : y1) - 3; y <= (y0 > y1 ? y0 : y1) + 3; ++y)
+        for (int x = (x0 < x1 ? x0 : x1) - 3; x <= (x0 > x1 ? x0 : x1) + 3; ++x) {
+            float px = (float)(x - x0), py = (float)(y - y0);
+            float t = length2 > 0 ? (px * dx + py * dy) / length2 : 0;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            px -= t * dx;
+            py -= t * dy;
+            float cover = width / 2 + 0.5f - sqrtf(px * px + py * py);
+            plot(pixels, stride, x, y, color, cover <= 0 ? 0 : cover >= 1 ? 255 : (unsigned)(cover * 255));
+        }
+}
+
+static int glyph(const Face *f, char c)
+{
+    unsigned char code = (unsigned char)c;
+    return (code < f->first || code > f->last ? '?' : code) - f->first;
+}
+
+static int text_width(enum role role, const char *text)
+{
+    const Face *f = face(role);
+    int width = 0;
+    for (; *text; ++text)
+        width += f->advance[glyph(f, *text)];
+    return width;
+}
+
+static void draw_text(uint32_t *pixels, unsigned stride, enum role role, int x, int y, const char *text, uint32_t color)
+{
+    const Face *f = face(role);
+    for (; *text; ++text) {
+        int index = glyph(f, *text), w = f->advance[index] + 2;
+        const unsigned char *bitmap = f->pixels + f->offset[index];
+        for (int i = 0; i < w * f->height; ++i)
+            plot(pixels, stride, x - 1 + i % w, y + i / w, color, (bitmap[i / 2] >> i % 2 * 4 & 15) * 17u);
+        x += w - 2;
+    }
+}
+
+/* Copy text into out, cut with an ellipsis so it fits max_width; tail keeps
+ * the end instead (the task editor shows what was just typed). */
+static void fit_text(char *out, size_t size, enum role role, const char *text, int max_width, bool tail)
+{
+    const Face *f = face(role);
     size_t length = strlen(text);
-    if (text_width(text) <= max_width || size < 5) {
+    if (text_width(role, text) <= max_width) {
         snprintf(out, size, "%s", text);
         return;
     }
-    int room = max_width - text_width("..."), used = 0;
+    int room = max_width - text_width(role, GLYPH_ELLIPSIS), used = 0;
     size_t n = 0;
-    while (n < length && n + 4 < size) {
-        int w = f20_adv[glyph((unsigned char)text[tail ? length - 1 - n : n])];
+    while (n < length && n + 2 < size) {
+        int w = f->advance[glyph(f, text[tail ? length - 1 - n : n])];
         if (used + w > room)
             break;
         used += w;
         ++n;
     }
     if (tail)
-        snprintf(out, size, "...%s", text + length - n);
+        snprintf(out, size, GLYPH_ELLIPSIS "%s", text + length - n);
     else
-        snprintf(out, size, "%.*s...", (int)n, text);
+        snprintf(out, size, "%.*s" GLYPH_ELLIPSIS, (int)n, text);
 }
 
 /* Greedy word wrap into at most max_lines lines; a word wider than the
- * line breaks between letters, and overflow ends the last line in "...".
- * Returns the line count (at least 1). */
+ * line breaks between letters, and overflow ends the last line in an
+ * ellipsis. Returns the line count (at least 1). */
 static int wrap_lines(const char *text, int width, char lines[][TASK_LENGTH + 4], int max_lines)
 {
+    const Face *f = face(BODY);
     int count = 0;
     while (count < max_lines) {
         while (*text == ' ')
@@ -1359,7 +1403,7 @@ static int wrap_lines(const char *text, int width, char lines[][TASK_LENGTH + 4]
         size_t n = 0, cut = 0;
         int used = 0;
         while (text[n]) {
-            int w = f20_adv[glyph((unsigned char)text[n])];
+            int w = f->advance[glyph(f, text[n])];
             if (used + w > width)
                 break;
             used += w;
@@ -1380,131 +1424,134 @@ static int wrap_lines(const char *text, int width, char lines[][TASK_LENGTH + 4]
     /* More text than lines: mark the cut on the last line. */
     char last[TASK_LENGTH + 8];
     snprintf(last, sizeof last, "%s%s", lines[count - 1], text);
-    fit_text(lines[count - 1], TASK_LENGTH + 4, last, width, false);
+    fit_text(lines[count - 1], TASK_LENGTH + 4, BODY, last, width, false);
     return count;
 }
 
-static void draw_text(uint32_t *pixels, unsigned stride, int x, int y, const char *text, uint32_t color)
+/* Text in a box, centred in its height and cut to its width. */
+static void label(uint32_t *pixels, unsigned stride, enum role role, enum align align,
+                  int x, int y, int w, int h, const char *text, uint32_t color)
 {
-    draw_text_fitted(pixels, stride, x, y, WIDTH - x, text, color);
+    char cut[176];
+    fit_text(cut, sizeof cut, role, text, w, false);
+    int room = w - text_width(role, cut);
+    draw_text(pixels, stride, role, x + (align == LEFT ? 0 : align == CENTRE ? room / 2 : room),
+              y + (h - face(role)->height) / 2, cut, color);
 }
 
-static void centered(uint32_t *pixels, unsigned stride, int x, int y, int w, const char *text, uint32_t color)
+/* A line of text centred on the screen, y its middle. */
+static void line(uint32_t *pixels, unsigned stride, enum role role, int y, const char *text, uint32_t color)
 {
-    int offset = (w - text_width(text)) / 2;
-    draw_text(pixels, stride, x + (offset > 0 ? offset : 0), y, text, color);
+    label(pixels, stride, role, CENTRE, 18, y - 12, WIDTH - 36, 24, text, color);
 }
 
-/* --- q2-pod list painters (bar gradient, selection, chevron) --- */
-
-static uint32_t lerp_channel(int a, int b, int num, int den)
+/* A clock's digits, y their top: 64 px ones, or a result's if they are too many. */
+static void big_digits(uint32_t *pixels, unsigned stride, int y, const char *text, uint32_t color)
 {
-    /* Signed: most stops darken, so (b - a) is negative and must not wrap. */
-    return (uint32_t)(a + (b - a) * num / den);
+    enum role role = text_width(DIGITS, text) <= WIDTH - 24 ? DIGITS : BIG;
+    label(pixels, stride, role, CENTRE, 0, y, WIDTH, face(DIGITS)->height, text, color);
 }
 
-static uint32_t lerp_color(uint32_t a, uint32_t b, int num, int den)
+static void chevron(uint32_t *pixels, unsigned stride, int middle, uint32_t color)
 {
-    return (lerp_channel(a >> 16 & 255, b >> 16 & 255, num, den) << 16) |
-           (lerp_channel(a >> 8 & 255, b >> 8 & 255, num, den) << 8) |
-           lerp_channel(a & 255, b & 255, num, den);
+    int x = LOOK.classic ? 319 : 323, w = LOOK.classic ? 6 : 8;
+    float width = LOOK.classic ? 3.4f : 2.0f;
+    stroke(pixels, stride, x, middle - w, x + w, middle, width, color);
+    stroke(pixels, stride, x + w, middle, x, middle + w, width, color);
 }
 
-/* Vertical gradient through the scheme's stops (positions 0-100). */
-static void vgrad(uint32_t *pixels, unsigned stride, int x, int y, int w, int h,
-                  const Q2PodStop *stops, int count)
+/* A list's row, as Q2 Pod's pages draw theirs: its text, a second line under it in a tall row, a
+ * value at its end. */
+static void draw_row(uint32_t *pixels, unsigned stride, const struct button *item, bool selected,
+                     const char *detail, const char *value, bool opens)
 {
-    for (int yy = 0; yy < h; ++yy) {
-        int t = h <= 1 ? 0 : yy * 100 / (h - 1);
-        uint32_t color = stops[count - 1].rgb;
-        for (int i = 0; i + 1 < count; ++i) {
-            if (t >= stops[i].pos && t <= stops[i + 1].pos) {
-                int den = stops[i + 1].pos - stops[i].pos;
-                color = den ? lerp_color(stops[i].rgb, stops[i + 1].rgb,
-                                         t - stops[i].pos, den) : stops[i].rgb;
-                break;
-            }
-        }
-        fill(pixels, stride, x, y + yy, w, 1, color);
+    int x = LOOK.text_x, end = LOOK.classic ? 353 : 336, y = item->y;
+    uint32_t ink = selected ? LOOK.row_ink : LOOK.ink;
+    if (selected && LOOK.pill)
+        round_fill(pixels, stride, 6, y, WIDTH - 12, item->h, item->h / 2, LOOK.row);
+    else if (selected) {
+        fill(pixels, stride, 0, y, WIDTH, item->h, LOOK.row);
+        fill(pixels, stride, 0, y, WIDTH, 1, LOOK.row_line);
+    } else if (LOOK.classic && item->h == LOOK.tall_h && y + item->h <= HEIGHT)
+        fill(pixels, stride, 0, y + item->h - 1, WIDTH, 1, LOOK.rest);
+    if (opens) {
+        if (selected || !LOOK.classic)
+            chevron(pixels, stride, y + item->h / 2, ink);
+        end = LOOK.classic ? 306 : 312;
     }
-}
-
-static void outline(uint32_t *pixels, unsigned stride, int x, int y, int w, int h, uint32_t color)
-{
-    fill(pixels, stride, x, y, w, 1, color);
-    fill(pixels, stride, x, y + h - 1, w, 1, color);
-    fill(pixels, stride, x, y, 1, h, color);
-    fill(pixels, stride, x + w - 1, y, 1, h, color);
-}
-
-/* Text colour on a selection: the scheme's sel_text, or the row's own ink
- * when the painter keeps it (Minimal's card). */
-static uint32_t sel_text_color(void)
-{
-    return SCHEME.sel_text ? SCHEME.sel_text : INK;
-}
-
-/* Paint the theme's selection over a rectangle: Classic's gloss band,
- * Modern's flat accent bar, Minimal's card fill + outline. */
-static void paint_selection(uint32_t *pixels, unsigned stride, int x, int y, int w, int h)
-{
-    if (SCHEME.painter == Q2POD_SEL_STOPS) {
-        vgrad(pixels, stride, x, y, w, h, SCHEME.sel, Q2POD_GLOSS_STOPS);
-        fill(pixels, stride, x, y, w, 1, SCHEME.sel_top);
-        fill(pixels, stride, x, y + h - 1, w, 1, SCHEME.sel_edge);
-    } else if (SCHEME.painter == Q2POD_SEL_BAR) {
-        fill(pixels, stride, x, y, w, h, SCHEME.accent_top);
-    } else {
-        fill(pixels, stride, x, y, w, h, SCHEME.fill);
-        uint32_t edge = SCHEME.paper == 0 ? 0xeeeeecu : 0x424242u;
-        outline(pixels, stride, x, y, w, h, edge);
-        outline(pixels, stride, x + 1, y + 1, w - 2, h - 2, edge);
+    int first_y = detail ? y + (LOOK.classic ? -1 : 4) : y, first_h = detail ? LOOK.classic ? 28 : 32 : item->h;
+    if (value && *value) {
+        label(pixels, stride, BODY, RIGHT, x, first_y, end - x, first_h, value, ink);
+        end -= text_width(BODY, value) + 12;
     }
+    label(pixels, stride, BODY, LEFT, x, first_y, end - x, first_h, item->label, ink);
+    if (detail)
+        label(pixels, stride, SMALL, LEFT, x, y + (LOOK.classic ? 28 : 36), (opens ? 306 : end) - x,
+              LOOK.classic ? 18 : 24, detail, selected ? ink : LOOK.quiet);
 }
 
-/* Paint one list row: the selection above when focused, otherwise the
- * theme's unselected row (Classic hairline, Minimal card, Modern flat). */
-static void paint_list_row(uint32_t *pixels, unsigned stride, const struct button *item, bool selected)
+/* A button or a key: lit under the wheel. */
+static void control(uint32_t *pixels, unsigned stride, int x, int y, int w, int h, int radius, bool lit, const char *text)
 {
-    if (selected) {
-        if (SCHEME.painter == Q2POD_SEL_CARD) {
-            /* Minimal's card: inset rounded look, accent dot, 2 px outline. */
-            int cx = 14, cw = WIDTH - 28;
-            fill(pixels, stride, cx, item->y + 3, cw, item->h - 6, SCHEME.fill);
-            uint32_t edge = SCHEME.paper == 0 ? 0xeeeeecu : 0x424242u;
-            outline(pixels, stride, cx, item->y + 3, cw, item->h - 6, edge);
-            outline(pixels, stride, cx + 1, item->y + 4, cw - 2, item->h - 8, edge);
-            fill(pixels, stride, 24, item->y + item->h / 2 - 4, 8, 8, edge);
-        } else {
-            paint_selection(pixels, stride, item->x, item->y, item->w, item->h);
-        }
-        return;
-    }
-    if (SCHEME.painter == Q2POD_SEL_STOPS) {
-        uint32_t hair = SCHEME.paper == 0 ? 0x333333u : 0xe2e3e2u;
-        fill(pixels, stride, item->x, item->y + item->h - 1, item->w, 1, hair);
-    } else if (SCHEME.painter == Q2POD_SEL_CARD) {
-        int cx = 14, cw = WIDTH - 28;
-        fill(pixels, stride, cx, item->y + 3, cw, item->h - 6, SCHEME.fill);
-        outline(pixels, stride, cx, item->y + 3, cw, item->h - 6,
-                SCHEME.paper == 0 ? 0x444444u : 0xe8e8e8u);
-    }
+    round_fill(pixels, stride, x, y, w, h, radius, lit ? LOOK.lit : LOOK.rest);
+    label(pixels, stride, TITLE, CENTRE, x + 3, y, w - 6, h, text, lit ? LOOK.lit_ink : LOOK.ink);
 }
 
-/* Upper-case a title in place (Minimal's bar and rows are small capitals). */
-static void upper(char *text)
+static void pill(uint32_t *pixels, unsigned stride, const struct button *item, bool lit)
 {
-    for (; *text; ++text)
-        if (*text >= 'a' && *text <= 'z')
-            *text -= 'a' - 'A';
+    control(pixels, stride, item->x, item->y + (item->h - 36) / 2, item->w, 36, 18, lit, item->label);
+}
+
+static void popup_text(uint32_t *pixels, unsigned stride, int x, int y, int w, enum align align,
+                       const char *text, uint32_t color)
+{
+    char caps[40];
+    snprintf(caps, sizeof caps, "%s", text);
+    for (char *c = caps; POPUP.style == POPUP_MINIMAL && *c; ++c)
+        if (*c >= 'a' && *c <= 'z')
+            *c -= 'a' - 'A';
+    label(pixels, stride, TITLE, align, x, y, w, POP_ROW, caps, color);
+}
+
+static void draw_popup(const struct app *app, uint32_t *pixels, unsigned stride)
+{
+    const char *title = app->confirm == CONFIRM_DELETE ? "Delete Task?" : "Disconnect?";
+    const char *rows[POP_ROWS] = {"Cancel", app->confirm == CONFIRM_DELETE ? "Delete" : "Disconnect"};
+    bool classic = POPUP.style == POPUP_CLASSIC, minimal = POPUP.style == POPUP_MINIMAL;
+    int y = pop_y(), h = pop_h(), radius = minimal ? 6 : 12, edge = classic ? 1 : 2;
+    for (int i = 0; i < WIDTH; ++i)
+        for (int j = 0; j < HEIGHT; ++j)
+            plot(pixels, stride, i, j, 0, 140);
+    round_fill(pixels, stride, POP_X - classic, y - classic, POP_W + 2 * classic, h + 2 * classic, radius + classic, POPUP.frame);
+    if (classic)
+        edge = 0;
+    round_fill(pixels, stride, POP_X + edge, y + edge, POP_W - 2 * edge, h - 2 * edge, radius - edge, POPUP.box);
+    if (classic)
+        fill(pixels, stride, POP_X, y + POP_ROW, POP_W, 1, POPUP.frame);
+    popup_text(pixels, stride, POP_X + 12, y + (classic ? 0 : 4), POP_W - 24, CENTRE, title, POPUP.title);
+    for (int i = 0; i < POP_ROWS; ++i) {
+        int ry = y + pop_top() + i * POP_ROW, x = POP_X + (classic ? 16 : minimal ? 40 : 12);
+        bool on = i == app->confirm_act;
+        if (on && minimal)
+            disc(pixels, stride, POP_X + 27, ry + POP_ROW / 2, 3, POPUP.pick);
+        else if (on && classic && i == POP_ROWS - 1) { /* the box's round corners */
+            round_fill(pixels, stride, POP_X, ry, POP_W, POP_ROW, radius, POPUP.pick);
+            fill(pixels, stride, POP_X, ry, POP_W, radius, POPUP.pick);
+        } else if (on && classic)
+            fill(pixels, stride, POP_X, ry, POP_W, POP_ROW, POPUP.pick);
+        else if (on)
+            round_fill(pixels, stride, POP_X + 10, ry + 1, POP_W - 20, POP_ROW - 2, 6, POPUP.pick);
+        popup_text(pixels, stride, x, ry, POP_X + POP_W - 12 - x, classic || minimal ? LEFT : CENTRE, rows[i],
+                   on ? POPUP.pick_text : POPUP.text);
+    }
 }
 
 static void draw_calendar(const struct app *app, uint32_t *pixels, unsigned stride, const struct tm *today)
 {
     static const char *const weekdays[] = {"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"};
-    char label[32];
+    char text[32];
     for (int i = 0; i < 7; ++i)
-        centered(pixels, stride, 19 + i * 48, 44, 48, weekdays[i], MUTED);
+        label(pixels, stride, SMALL, CENTRE, 19 + i * 48, 42, 48, 24, weekdays[i], LOOK.quiet);
     int first = first_weekday(app->year, app->month);
     int days = days_in_month(app->year, app->month);
     /* A Gregorian month occupies at most six rows. */
@@ -1514,11 +1561,12 @@ static void draw_calendar(const struct app *app, uint32_t *pixels, unsigned stri
         int x = 19 + cell % 7 * 48, y = 68 + cell / 7 * 24;
         bool current = current_month && day == today->tm_mday;
         bool selected=app->focus==day-1;
+        uint32_t ink = selected ? LOOK.lit_ink : LOOK.ink;
         if (current || selected)
-            paint_selection(pixels, stride, x + 9, y, 30, 24);
-        snprintf(label, sizeof label, "%d", day);
-        centered(pixels, stride, x, y, 48, label, (current || selected) ? sel_text_color() : INK);
-        if(app->calendar_counts[day]) fill(pixels,stride,x+22,y+20,4,3,(current||selected)?sel_text_color():ACCENT);
+            round_fill(pixels, stride, x + 7, y, 34, 24, 12, selected ? LOOK.lit : LOOK.rest);
+        snprintf(text, sizeof text, "%d", day);
+        label(pixels, stride, BODY, CENTRE, x, y, 48, app->calendar_counts[day] ? 21 : 24, text, ink);
+        if(app->calendar_counts[day]) round_fill(pixels,stride,x+22,y+19,4,4,2,selected?ink:LOOK.lit);
     }
 }
 
@@ -1534,44 +1582,36 @@ static void format_offset(char *text, size_t size, int minutes)
         snprintf(text, size, "UTC%c%d", sign, abs_min / 60);
 }
 
+/* The time as Q2 Pod's status bar writes it. */
+static void format_time(char *text, size_t size, int hour, int min)
+{
+    if (LOOK.hours24)
+        snprintf(text, size, "%02d:%02d", hour, min);
+    else
+        snprintf(text, size, "%d:%02d %s", (hour + 11) % 12 + 1, min, hour < 12 ? "AM" : "PM");
+}
+
 static void draw_world_clock_row(struct app *app, uint32_t *pixels, unsigned stride,
                                  const struct button *item, int64_t utc,
                                  const struct tm *today)
 {
     const struct wc_city *city = &WC_CITIES[app->wc_saved[item->code]];
-    bool selected = item->code == app->focus;
-    paint_list_row(pixels, stride, item, selected);
     int year, month, mday, hour, min, sec, wday;
     wc_local_time(city, utc, &year, &month, &mday, &hour, &min, &sec, &wday);
     static const char *const wd[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
     static const char *const mo[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-    char left[48], time[8], sub[64], offset[16];
-    snprintf(left, sizeof left, "%s", city->name);
-    snprintf(time, sizeof time, "%02d:%02d", hour, min);
+    char time[16], sub[64], offset[16];
+    format_time(time, sizeof time, hour, min);
     format_offset(offset, sizeof offset, wc_offset_minutes(city, utc));
     int64_t city_day = wc_days_from_civil(year, (unsigned)month, (unsigned)mday);
     int64_t home_day = wc_days_from_civil(today->tm_year + 1900, (unsigned)today->tm_mon + 1,
                                           (unsigned)today->tm_mday);
-    const char *roll = city_day > home_day ? " +1d" : city_day < home_day ? " -1d" : "";
-    snprintf(sub, sizeof sub, "%s %d %s | %s%s | %s%s", wd[wday], mday, mo[month - 1],
+    const char *roll = city_day > home_day ? ", +1 Day" : city_day < home_day ? ", -1 Day" : "";
+    snprintf(sub, sizeof sub, "%s %d %s, %s%s, %s%s", wd[wday], mday, mo[month - 1],
              offset, wc_is_dst(city, utc) ? " DST" : "", hour >= 6 && hour < 18 ? "Day" : "Night",
              roll);
-    int y1 = item->y + 5, y2 = item->y + 27;
-    char label[48];
-    snprintf(label, sizeof label, "%s", left);
-    if (SCHEME.caps_rows)
-        upper(label);
-    draw_text_fitted(pixels, stride, SCHEME.text_x, y1, 210, label,
-                     selected ? sel_text_color() : INK);
-    /* Time ends at x=312 so the chevron at x=322 never overlaps it. */
-    draw_text(pixels, stride, 312 - text_width(time), y1, time,
-              selected ? sel_text_color() : ACCENT);
-    draw_text_fitted(pixels, stride, SCHEME.text_x, y2, WIDTH - SCHEME.text_x - 20, sub,
-                     selected ? sel_text_color() : MUTED);
-    if (selected)
-        draw_text(pixels, stride, 322, item->y + (WC_ROW_H - F20_H) / 2, ">",
-                  SCHEME.painter == Q2POD_SEL_CARD ? SCHEME.chevron : sel_text_color());
+    draw_row(pixels, stride, item, item->code == app->focus, sub, time, true);
 }
 
 /* --- Tiny world map picker (WC_MAP) ---
@@ -1726,17 +1766,6 @@ static void fill_poly(uint32_t *pixels, unsigned stride, const short (*pts)[2], 
     }
 }
 
-static void disc(uint32_t *pixels, unsigned stride, int cx, int cy, int r, uint32_t color)
-{
-    /* Integer disc: widen each row until the next pixel would leave it. */
-    for (int dy = -r; dy <= r; ++dy) {
-        int dx = 0;
-        while ((dx + 1) * (dx + 1) + dy * dy <= r * r)
-            ++dx;
-        fill(pixels, stride, cx - dx, cy + dy, 2 * dx + 1, 1, color);
-    }
-}
-
 /* Convex-quad fill (scanline): the pyramid body, face, base and the
  * pendulum's sliding weight are all quads, drawn with the firmware's
  * own fill primitive — no image files, like the World Clock map. */
@@ -1812,9 +1841,9 @@ enum {
 };
 
 static void draw_metronome(struct app *app, uint32_t *pixels, unsigned stride,
-                           int64_t now, const char *bpm_line, const char *note)
+                           int64_t now, const char *bpm_line)
 {
-    draw_text_fitted(pixels, stride, 20, 30, 335, bpm_line, ACCENT);
+    line(pixels, stride, BODY, 43, bpm_line, LOOK.ink);
     /* Body, then the inset face. */
     fill_quad(pixels, stride,
               METRO_CX - METRO_TOP_HALF, METRO_TOP_Y,
@@ -1835,11 +1864,11 @@ static void draw_metronome(struct app *app, uint32_t *pixels, unsigned stride,
         int half = METRO_FACE_TOP_HALF +
                    (METRO_FACE_BOT_HALF - METRO_FACE_TOP_HALF) *
                    (y - METRO_FACE_TOP_Y) / (METRO_FACE_BOT_Y - METRO_FACE_TOP_Y);
-        fill(pixels, stride, METRO_CX - half - 6, y, 9, 2, INK);
-        fill(pixels, stride, METRO_CX + half - 3, y, 9, 2, INK);
+        fill(pixels, stride, METRO_CX - half - 6, y, 9, 2, LOOK.ink);
+        fill(pixels, stride, METRO_CX + half - 3, y, 9, 2, LOOK.ink);
     }
     /* Dark base with three vent slots, wider towards the bottom. */
-    uint32_t base = SCHEME.paper == 0 ? 0x3a3a3a : 0x1c1c1c;
+    uint32_t base = LOOK.light ? 0x1c1c1c : 0x3a3a3a;
     fill_quad(pixels, stride,
               METRO_CX - METRO_BOT_HALF, METRO_BASE_TOP_Y,
               METRO_CX + METRO_BOT_HALF, METRO_BASE_TOP_Y,
@@ -1849,20 +1878,20 @@ static void draw_metronome(struct app *app, uint32_t *pixels, unsigned stride,
     static const int vents[][2] = {{183, 56}, {188, 68}, {193, 80}};
     for (unsigned i = 0; i < sizeof vents / sizeof vents[0]; ++i)
         fill(pixels, stride, METRO_CX - vents[i][1] / 2, vents[i][0],
-             vents[i][1], 3, BG);
+             vents[i][1], 3, LOOK.page);
     /* Outlines: body, then base. */
     segment(pixels, stride, METRO_CX - METRO_TOP_HALF, METRO_TOP_Y,
-            METRO_CX + METRO_TOP_HALF, METRO_TOP_Y, INK);
+            METRO_CX + METRO_TOP_HALF, METRO_TOP_Y, LOOK.ink);
     segment(pixels, stride, METRO_CX + METRO_TOP_HALF, METRO_TOP_Y,
-            METRO_CX + METRO_BOT_HALF, METRO_BOT_Y, INK);
+            METRO_CX + METRO_BOT_HALF, METRO_BOT_Y, LOOK.ink);
     segment(pixels, stride, METRO_CX - METRO_TOP_HALF, METRO_TOP_Y,
-            METRO_CX - METRO_BOT_HALF, METRO_BOT_Y, INK);
+            METRO_CX - METRO_BOT_HALF, METRO_BOT_Y, LOOK.ink);
     segment(pixels, stride, METRO_CX - METRO_BOT_HALF, METRO_BASE_TOP_Y,
-            METRO_CX - METRO_BASE_BOT_HALF, METRO_BASE_BOT_Y, INK);
+            METRO_CX - METRO_BASE_BOT_HALF, METRO_BASE_BOT_Y, LOOK.ink);
     segment(pixels, stride, METRO_CX + METRO_BOT_HALF, METRO_BASE_TOP_Y,
-            METRO_CX + METRO_BASE_BOT_HALF, METRO_BASE_BOT_Y, INK);
+            METRO_CX + METRO_BASE_BOT_HALF, METRO_BASE_BOT_Y, LOOK.ink);
     segment(pixels, stride, METRO_CX - METRO_BASE_BOT_HALF, METRO_BASE_BOT_Y,
-            METRO_CX + METRO_BASE_BOT_HALF, METRO_BASE_BOT_Y, INK);
+            METRO_CX + METRO_BASE_BOT_HALF, METRO_BASE_BOT_Y, LOOK.ink);
     /* Pendulum: at rest it hangs vertical; running, it swings at the
      * beat. The weight rides on the current BPM's scale mark. */
     const MetronomeState *m = &app->extra.metro;
@@ -1886,18 +1915,16 @@ static void draw_metronome(struct app *app, uint32_t *pixels, unsigned stride,
     fill_quad(pixels, stride, wcx[0], wcy[0], wcx[1], wcy[1],
               wcx[2], wcy[2], wcx[3], wcy[3], METRO_GOLD_BRIGHT);
     for (int i = 0; i < 4; ++i)
-        segment(pixels, stride, wcx[i], wcy[i], wcx[(i + 1) % 4], wcy[(i + 1) % 4], INK);
-    disc(pixels, stride, METRO_CX, METRO_PIVOT_Y, 4, INK);
+        segment(pixels, stride, wcx[i], wcy[i], wcx[(i + 1) % 4], wcy[(i + 1) % 4], LOOK.ink);
+    disc(pixels, stride, METRO_CX, METRO_PIVOT_Y, 4, LOOK.ink);
     disc(pixels, stride, METRO_CX, METRO_PIVOT_Y, 2, METRO_GOLD);
-    draw_text_fitted(pixels, stride, 20, 200, 335, note, MUTED);
 }
 
 static void draw_world_clock_map(struct app *app, uint32_t *pixels, unsigned stride,
-                                 int64_t utc, const struct tm *today)
+                                 int64_t utc)
 {
-    (void)today;
     const struct wc_city *city = &WC_CITIES[WC_MAP_ORDER[app->wc_map]];
-    uint32_t grid = blend(BG, MUTED, 64);
+    uint32_t grid = blend(LOOK.page, LOOK.quiet, 64);
     /* The pin city's GMT band: one hour is 15 degrees of longitude,
      * tinted with the theme accent so it follows the accent colour. */
     int band = (int)((city->lon + 180.0) / 15.0);
@@ -1906,7 +1933,7 @@ static void draw_world_clock_map(struct app *app, uint32_t *pixels, unsigned str
     if (band > 23)
         band = 23;
     fill(pixels, stride, WC_MAP_X + band * WC_MAP_W / 24, WC_MAP_Y,
-         WC_MAP_W / 24 + 1, WC_MAP_INFO_Y - WC_MAP_Y, blend(BG, ACCENT, 48));
+         WC_MAP_W / 24 + 1, WC_MAP_INFO_Y - WC_MAP_Y, blend(LOOK.page, LOOK.lit, 48));
     /* GMT grid: a line every hour of longitude, one every 30 degrees
      * of latitude. */
     for (int k = 0; k <= 24; ++k)
@@ -1943,25 +1970,24 @@ static void draw_world_clock_map(struct app *app, uint32_t *pixels, unsigned str
     };
     for (unsigned i = 0; i < sizeof polys / sizeof polys[0]; ++i)
         fill_poly(pixels, stride, polys[i].pts, polys[i].n, polys[i].color);
-    outline(pixels, stride, WC_MAP_X - 1, WC_MAP_Y - 1, WC_MAP_W + 2, WC_MAP_H + 2, grid);
     for (int i = 0; i < WC_CITY_COUNT; ++i)
         fill(pixels, stride, map_px(WC_CITIES[i].lon) - 1, map_py(WC_CITIES[i].lat) - 1,
-             3, 3, INK);
-    disc(pixels, stride, map_px(city->lon), map_py(city->lat), 6, BG);
-    disc(pixels, stride, map_px(city->lon), map_py(city->lat), 5, ACCENT);
-    disc(pixels, stride, map_px(city->lon), map_py(city->lat), 2, BG);
+             3, 3, LOOK.ink);
+    disc(pixels, stride, map_px(city->lon), map_py(city->lat), 6, LOOK.page);
+    disc(pixels, stride, map_px(city->lon), map_py(city->lat), 5, LOOK.lit);
+    disc(pixels, stride, map_px(city->lon), map_py(city->lat), 2, LOOK.page);
     /* GMT strip: a tick every hour, labelled every four hours. */
     for (int k = 0; k <= 24; ++k)
-        fill(pixels, stride, WC_MAP_X + k * WC_MAP_W / 24, WC_MAP_STRIP_Y, 1, 6, MUTED);
+        fill(pixels, stride, WC_MAP_X + k * WC_MAP_W / 24, WC_MAP_STRIP_Y, 1, 6, LOOK.quiet);
     static const int strip_lon[] = {-180, -120, -60, 0, 60, 120, 180};
     static const char *const strip_label[] = {"-12", "-8", "-4", "0", "+4", "+8", "+12"};
     for (unsigned i = 0; i < sizeof strip_lon / sizeof strip_lon[0]; ++i) {
         int cx = map_px(strip_lon[i]);
-        int w = text_width(strip_label[i]);
+        int w = text_width(SMALL, strip_label[i]);
         int x = i == 0 ? WC_MAP_X : i + 1 == sizeof strip_lon / sizeof strip_lon[0]
                              ? WC_MAP_X + WC_MAP_W - w
                              : cx - w / 2;
-        draw_text(pixels, stride, x, WC_MAP_STRIP_Y + 6, strip_label[i], MUTED);
+        draw_text(pixels, stride, SMALL, x, WC_MAP_STRIP_Y + 7, strip_label[i], LOOK.quiet);
     }
     /* Info panel, Ubuntu tooltip style: city and country, abbreviation
      * and offset with the local time, date and difference from home. */
@@ -1970,13 +1996,13 @@ static void draw_world_clock_map(struct app *app, uint32_t *pixels, unsigned str
     static const char *const wd[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
     static const char *const mo[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-    char offset[16], line[80];
+    char offset[16], time[16], text[80];
     format_offset(offset, sizeof offset, wc_offset_minutes(city, utc));
-    snprintf(line, sizeof line, "%s, %s", city->name, city->country);
-    draw_text_fitted(pixels, stride, 18, WC_MAP_INFO_Y, WIDTH - 36, line, INK);
-    const char *abbr = wc_abbreviation(city, utc);
-    snprintf(line, sizeof line, "%s (%s)   %02d:%02d", abbr, offset, hour, min);
-    draw_text_fitted(pixels, stride, 18, WC_MAP_INFO_Y + 22, WIDTH - 36, line, ACCENT);
+    snprintf(text, sizeof text, "%s, %s", city->name, city->country);
+    line(pixels, stride, BODY, WC_MAP_INFO_Y + 12, text, LOOK.ink);
+    format_time(time, sizeof time, hour, min);
+    snprintf(text, sizeof text, "%s (%s), %s", wc_abbreviation(city, utc), offset, time);
+    line(pixels, stride, BODY, WC_MAP_INFO_Y + 35, text, LOOK.ink);
     int diff = wc_offset_minutes(city, utc) - wc_offset_minutes(&WC_CITIES[0], utc);
     char difftext[48];
     if (!diff)
@@ -1990,9 +2016,8 @@ static void draw_world_clock_map(struct app *app, uint32_t *pixels, unsigned str
             snprintf(difftext, sizeof difftext, "%dh %s Los Angeles", ad / 60,
                      diff > 0 ? "ahead of" : "behind");
     }
-    snprintf(line, sizeof line, "%s %d %s, %s", wd[wday], mday, mo[month - 1], difftext);
-    draw_text_fitted(pixels, stride, 18, WC_MAP_INFO_Y + 44, WIDTH - 36, line, MUTED);
-    centered(pixels, stride, 0, WC_MAP_HINT_Y, WIDTH, "Wheel moves pin, Centre adds", MUTED);
+    snprintf(text, sizeof text, "%s %d %s, %s", wd[wday], mday, mo[month - 1], difftext);
+    line(pixels, stride, SMALL, WC_MAP_INFO_Y + 57, text, LOOK.quiet);
 }
 
 static void draw_world_clock_detail(struct app *app, uint32_t *pixels, unsigned stride,
@@ -2004,15 +2029,20 @@ static void draw_world_clock_detail(struct app *app, uint32_t *pixels, unsigned 
     static const char *const wd[] = {"Sunday", "Monday", "Tuesday", "Wednesday",
                                      "Thursday", "Friday", "Saturday"};
     char value[64], offset[16];
-    snprintf(value, sizeof value, "%02d:%02d:%02d", hour, min, sec);
-    centered(pixels, stride, 18, 70, 339, value, ACCENT);
+    if (LOOK.hours24)
+        snprintf(value, sizeof value, "%02d:%02d:%02d", hour, min, sec);
+    else
+        snprintf(value, sizeof value, "%d:%02d:%02d", (hour + 11) % 12 + 1, min, sec);
+    big_digits(pixels, stride, 84, value, LOOK.ink);
+    if (!LOOK.hours24)
+        line(pixels, stride, BODY, 148, hour < 12 ? "AM" : "PM", LOOK.ink);
     snprintf(value, sizeof value, "%s, %d %s %d", wd[wday], mday, months[month - 1], year);
-    centered(pixels, stride, 18, 112, 339, value, INK);
+    line(pixels, stride, BODY, 178, value, LOOK.ink);
     format_offset(offset, sizeof offset, wc_offset_minutes(city, utc));
-    snprintf(value, sizeof value, "%s | %s | %s", offset,
-             wc_is_dst(city, utc) ? "Daylight saving" : "Standard time",
+    snprintf(value, sizeof value, "%s, %s, %s", offset,
+             wc_is_dst(city, utc) ? "Daylight Saving" : "Standard Time",
              hour >= 6 && hour < 18 ? "Day" : "Night");
-    centered(pixels, stride, 18, 142, 339, value, MUTED);
+    line(pixels, stride, SMALL, 206, value, LOOK.quiet);
     int diff = wc_offset_minutes(city, utc) - wc_offset_minutes(&WC_CITIES[0], utc);
     if (!diff)
         snprintf(value, sizeof value, "Same time as %s", WC_CITIES[0].name);
@@ -2025,129 +2055,7 @@ static void draw_world_clock_detail(struct app *app, uint32_t *pixels, unsigned 
             snprintf(value, sizeof value, "%dh %s %s", abs_diff / 60,
                      diff > 0 ? "ahead of" : "behind", WC_CITIES[0].name);
     }
-    centered(pixels, stride, 18, 172, 339, value, MUTED);
-}
-
-/* Small-device display language:
- * One glanceable result above the fold; controls below.
- * Scale the existing anti-aliased Q2 font at render time rather than shipping
- * large bitmaps or a second font. No dynamic allocations. */
-static void large_text(uint32_t *pixels,unsigned stride,int y,const char *label,
-                       int desired_scale,uint32_t color,bool smooth);
-static void large_centered(uint32_t *pixels,unsigned stride,int y,
-                           const char *label,int desired_scale,uint32_t color)
-{
-    large_text(pixels,stride,y,label,desired_scale,color,false);
-}
-/* Cubic interpolation of the coverage mask for large stopwatch digits.
- * Preserve intermediate alpha values rather than clipping the edge ramp. */
-static int cubic_alpha(int a, int b, int c, int d, int t, int scale)
-{
-    int t2 = t * t, t3 = t2 * t, s2 = scale * scale, s3 = s2 * scale;
-    return (2*b*s3 + (-a+c)*t*s2 + (2*a-5*b+4*c-d)*t2*scale
-            + (-a+3*b-3*c+d)*t3 + s3) / (2*s3);
-}
-
-static int mask_alpha(const unsigned char *bitmap, int width, int r, int c)
-{
-    if (r < 0 || r >= F20_H || c < 0 || c >= width) return 0;
-    return bitmap[r*width+c];
-}
-
-static unsigned smooth_alpha(const unsigned char *bitmap, int width,
-                             int r, int c, int ry, int cx, int scale)
-{
-    int rows[4];
-    for (int i = 0; i < 4; ++i) {
-        int y = r+i-1;
-        rows[i] = cubic_alpha(mask_alpha(bitmap,width,y,c-1),
-                              mask_alpha(bitmap,width,y,c),
-                              mask_alpha(bitmap,width,y,c+1),
-                              mask_alpha(bitmap,width,y,c+2),cx,scale);
-    }
-    int a = cubic_alpha(rows[0],rows[1],rows[2],rows[3],ry,scale);
-    return (unsigned)(a < 0 ? 0 : a > 255 ? 255 : a);
-}
-static void large_text(uint32_t *pixels,unsigned stride,int y,const char *label,
-                       int desired_scale,uint32_t color,bool smooth)
-{
-    if(!label || !*label)return;
-    int scale=desired_scale;
-    while(scale>1 && text_width(label)*scale>WIDTH-28)scale--;
-    int w=text_width(label)*scale;
-    int x=(WIDTH-w)/2;
-    for(const unsigned char *ch=(const unsigned char *)label;*ch;ch++) {
-        int index=glyph(*ch), advance=f20_adv[index];
-        const unsigned char *bitmap=f20_px+f20_off[index];
-        for(int r=0;r<F20_H*scale;r++) {
-            if(y+r>=HEIGHT)break;
-            for(int c=0;c<advance*scale;c++) {
-                int src_r=r/scale,src_c=c/scale;
-                int r2=src_r+1<F20_H?src_r+1:src_r;
-                int c2=src_c+1<advance?src_c+1:src_c;
-                /* Bilinear alpha interpolation keeps 2x enlarged
-                 * bitmap-font numerals smooth, not pixel-blocky. */
-                int rx=r%scale,cx=c%scale;
-                unsigned a00=bitmap[src_r*advance+src_c];
-                unsigned a01=bitmap[src_r*advance+c2];
-                unsigned a10=bitmap[r2*advance+src_c];
-                unsigned a11=bitmap[r2*advance+c2];
-                unsigned alpha=(a00*(unsigned)(scale-rx)*(unsigned)(scale-cx)
-                              +a01*(unsigned)(scale-rx)*(unsigned)cx
-                              +a10*(unsigned)rx*(unsigned)(scale-cx)
-                              +a11*(unsigned)rx*(unsigned)cx)/
-                              (unsigned)(scale*scale);
-                if(smooth)
-                    alpha=smooth_alpha(bitmap,advance,src_r,src_c,rx,cx,scale);
-                if(alpha) {
-                    uint32_t *p=&pixels[(x+c)*stride+(HEIGHT-1-y-r)];
-                    *p=0xff000000u|(alpha>=255?color:blend(*p,color,alpha));
-                }
-            }
-        }
-        x+=advance*scale;
-    }
-}
-/* Secondary copy uses 15px raster glyphs generated from the existing
- * anti-aliased font, instead of squeezing 20px labels horizontally. */
-static int small_text_width(const char *label)
-{
-    int total=0;
-    for(const unsigned char *ch=(const unsigned char *)label;*ch;ch++)
-        total+=(f20_adv[glyph(*ch)]*3+2)/4;
-    return total;
-}
-static void small_line(uint32_t *pixels,unsigned stride,int x,int y,
-                       int width,const char *label,uint32_t color)
-{
-    int tw=small_text_width(label);
-    if(tw<width)x+=(width-tw)/2;
-    int xmax=x+(tw<width?tw:width);
-    for(const unsigned char *ch=(const unsigned char *)label;*ch;ch++) {
-        int index=glyph(*ch);
-        int source_w=f20_adv[index],out_w=(source_w*3+2)/4;
-        const unsigned char *bitmap=f20_px+f20_off[index];
-        if(x+out_w>xmax)break;
-        for(int r=0;r<(F20_H*3+2)/4;r++) {
-            int src_r=(r*4+1)/3;
-            if(src_r>=F20_H)src_r=F20_H-1;
-            for(int c=0;c<out_w;c++) {
-                int src_c=(c*4+1)/3;
-                if(src_c>=source_w)src_c=source_w-1;
-                unsigned alpha=bitmap[src_r*source_w+src_c];
-                if(alpha) {
-                    uint32_t *p=&pixels[(x+c)*stride+(HEIGHT-1-y-r)];
-                    *p=0xff000000u|(alpha==255?color:blend(*p,color,alpha));
-                }
-            }
-        }
-        x+=out_w;
-    }
-}
-static void small_centered(uint32_t *pixels,unsigned stride,int y,
-                           const char *label,uint32_t color)
-{
-    small_line(pixels,stride,12,y,WIDTH-24,label,color);
+    line(pixels, stride, SMALL, 228, value, LOOK.quiet);
 }
 
 static int64_t tool_remaining(int64_t due,int64_t cached,int64_t now,bool running)
@@ -2155,15 +2063,12 @@ static int64_t tool_remaining(int64_t due,int64_t cached,int64_t now,bool runnin
     if(!running)return cached;
     return due>now?due-now:0;
 }
-static void progress_bar(uint32_t *pixels,unsigned stride,int64_t rem,int64_t total)
+static void progress_bar(uint32_t *pixels,unsigned stride,int y,int64_t rem,int64_t total)
 {
-    const int x=29,y=151,w=317,h=6;
-    fill(pixels,stride,x,y,w,h,SCHEME.fill);
-    if(total<=0) return;
-    if(rem<0)rem=0;
-    if(rem>total)rem=total;
-    int active=(int)(rem*w/total);
-    if(active>0)fill(pixels,stride,x,y,active,h,ACCENT);
+    int w=total>0?(int)(315*rem/total):0;
+    w=w<0?0:w>315?315:w;
+    round_fill(pixels,stride,30,y,315,8,4,LOOK.rest);
+    if(w) round_fill(pixels,stride,30,y,w<8?8:w,8,4,LOOK.lit);
 }
 static void tool_hero(struct app *app,uint32_t *pixels,unsigned stride,
                       int64_t now,const struct tm *today)
@@ -2180,82 +2085,67 @@ static void tool_hero(struct app *app,uint32_t *pixels,unsigned stride,
     switch(kind) {
     case TOOL_POMODORO: {
         const PomodoroState *p=&app->extra.pomo;
-        small_centered(pixels,stride,37,p->phase?"SHORT BREAK":"FOCUS SESSION",MUTED);
+        line(pixels,stride,SMALL,45,p->phase?"Short Break":"Focus",LOOK.quiet);
         const char *short_time=(a[0]=='0'&&a[1]=='0'&&a[2]==':')?a+3:a;
-        large_centered(pixels,stride,68,short_time,2,ACCENT);
-        small_centered(pixels,stride,126,p->running?"IN PROGRESS":"READY / PAUSED",INK);
+        line(pixels,stride,BIG,88,short_time,LOOK.ink);
+        line(pixels,stride,SMALL,134,p->running?"Running":"Paused",LOOK.ink);
         int64_t rem=tool_remaining(p->due_ms,p->remaining_ms,now,p->running);
         int64_t total=(int64_t)(p->phase?p->break_minutes:p->work_minutes)*60000;
-        progress_bar(pixels,stride,rem,total);
-        char line[64];
-        snprintf(line,sizeof line,"FOCUS %dm  /  REST %dm  /  %d SESSIONS",
+        progress_bar(pixels,stride,150,rem,total);
+        char text[64];
+        snprintf(text,sizeof text,"Focus %d min, Rest %d min, %d Sessions",
                  p->work_minutes,p->break_minutes,p->sessions);
-        small_centered(pixels,stride,166,line,MUTED);
+        line(pixels,stride,SMALL,174,text,LOOK.quiet);
         break;
     }
     case TOOL_METRONOME: break; /* Drawn by classic pendulum renderer. */
-    case TOOL_COUNTDOWN: {
-        const CountdownState *t=&app->extra.countdown;
-        small_centered(pixels,stride,37,"COUNTDOWN",MUTED);
-        const char *short_time=(a[0]=='0'&&a[1]=='0'&&a[2]==':')?a+3:a;
-        large_centered(pixels,stride,68,short_time,2,ACCENT);
-        small_centered(pixels,stride,126,
-                 t->running?"RUNNING":t->remaining_ms==0?"TIME ELAPSED":"READY / PAUSED",INK);
-        progress_bar(pixels,stride,
-                     tool_remaining(t->due_ms,t->remaining_ms,now,t->running),
-                     t->preset_ms);
-        small_centered(pixels,stride,165,"ADJUST DURATION BELOW",MUTED);
-        break;
-    }
+    case TOOL_COUNTDOWN: break; /* draw_timer */
     case TOOL_CONVERTER: {
-        draw_text_fitted(pixels,stride,14,36,WIDTH-28,a,INK);
-        fill(pixels,stride,14,64,WIDTH-28,1,SCHEME.fill);
-        const char *converted=(b[0]=='=' && b[1]==' ')?b+2:b;
-        large_centered(pixels,stride,75,converted,2,ACCENT);
+        line(pixels,stride,BODY,46,a,LOOK.quiet);
+        line(pixels,stride,BIG,74,b[0]=='=' && b[1]==' '?b+2:b,LOOK.ink);
         break;
     }
     case TOOL_RANDOM: {
-        small_centered(pixels,stride,37,b,MUTED);
+        line(pixels,stride,SMALL,45,b,LOOK.quiet);
         if(app->extra.random.result==0 && app->extra.random.kind==0)
-            large_centered(pixels,stride,71,"--",2,ACCENT);
+            line(pixels,stride,BIG,91,"--",LOOK.ink);
         else
-            large_centered(pixels,stride,71,a,2,ACCENT);
-        small_centered(pixels,stride,136,c,MUTED);
-        fill(pixels,stride,32,166,WIDTH-64,2,SCHEME.fill);
+            line(pixels,stride,BIG,91,a,LOOK.ink);
+        line(pixels,stride,SMALL,144,c,LOOK.quiet);
+        fill(pixels,stride,32,166,WIDTH-64,1,LOOK.rest);
         break;
     }
     case TOOL_DATE: {
-        small_centered(pixels,stride,37,"CALCULATED DATE",MUTED);
-        large_centered(pixels,stride,71,a,2,ACCENT);
-        centered(pixels,stride,0,127,WIDTH,b,INK);
-        small_centered(pixels,stride,164,"BASED ON Q2 LOCAL DATE",MUTED);
+        line(pixels,stride,SMALL,45,"Date",LOOK.quiet);
+        line(pixels,stride,BIG,91,a,LOOK.ink);
+        line(pixels,stride,BODY,137,b,LOOK.ink);
+        line(pixels,stride,SMALL,172,"From Today",LOOK.quiet);
         break;
     }
     case TOOL_ENGINEERING: {
-        small_centered(pixels,stride,36,
-                 app->extra.engineering.mode==0?"OHM'S LAW":
-                 app->extra.engineering.mode==1?"VOLTAGE DIVIDER":"BATTERY ESTIMATE",MUTED);
-        large_centered(pixels,stride,64,a,2,ACCENT);
-        draw_text_fitted(pixels,stride,22,124,WIDTH-44,b,INK);
-        small_centered(pixels,stride,163,c,MUTED);
+        line(pixels,stride,SMALL,44,
+                 app->extra.engineering.mode==0?"Ohm's Law":
+                 app->extra.engineering.mode==1?"Voltage Divider":"Battery",LOOK.quiet);
+        line(pixels,stride,BIG,84,a,LOOK.ink);
+        line(pixels,stride,BODY,134,b,LOOK.ink);
+        line(pixels,stride,SMALL,171,c,LOOK.quiet);
         break;
     }
     case TOOL_COUNTER: {
         const EventCounterState *e=&app->extra.counter;
         char name[32],number[28];
-        snprintf(name,sizeof name,"COUNTER %c",'A'+e->selected);
+        snprintf(name,sizeof name,"Counter %c",'A'+e->selected);
         snprintf(number,sizeof number,"%d",e->values[e->selected]);
-        small_centered(pixels,stride,38,
-                 e->save_error?"SD CARD WRITE FAILED":name,
-                 e->save_error?SCHEME.accent_red:MUTED);
-        large_centered(pixels,stride,66,number,2,ACCENT);
+        line(pixels,stride,SMALL,46,
+                 e->save_error?"Not Saved":name,
+                 e->save_error?LOOK.lit:LOOK.quiet);
+        line(pixels,stride,BIG,86,number,LOOK.ink);
         for(int i=0;i<4;i++) {
             int x=13+i*91, selected=i==e->selected;
-            fill(pixels,stride,x,141,83,35,selected?SCHEME.fill:BG);
-            if(selected)fill(pixels,stride,x,174,83,2,ACCENT);
-            char label[28];snprintf(label,sizeof label,"%c %d",'A'+i,e->values[i]);
-            draw_text_fitted(pixels,stride,x+5,148,73,label,
-                             selected?INK:MUTED);
+            char text[28];
+            snprintf(text,sizeof text,"%c %d",'A'+i,e->values[i]);
+            if(selected) round_fill(pixels,stride,x,141,83,35,10,LOOK.rest);
+            label(pixels,stride,BODY,CENTRE,x+5,141,73,35,text,selected?LOOK.ink:LOOK.quiet);
         }
         break;
     }
@@ -2264,109 +2154,37 @@ static void tool_hero(struct app *app,uint32_t *pixels,unsigned stride,
 }
 
 
-/* Rasterize the timer's numerals at their final size, using 4x4 coverage.
- * A rounded segment face keeps strokes clean even on the small panel. */
-/* Native-size coverage masks: never enlarge the small UI font. */
-static void stopwatch_digits(uint32_t *pixels, unsigned stride, int y,
-                             const char *value, uint32_t color)
+static void draw_timer(const struct app *app,uint32_t *pixels,unsigned stride,const struct layout *layout,int64_t now)
 {
-    int height=72, width=SW72_W, total=0;
-    const unsigned char *atlas=&sw72_px[0][0];
-    for(int attempt=0;attempt<3;attempt++) {
-        total=0;
-        for(const char *p=value;*p;p++)
-            total+=(*p==':'||*p=='.')?width/2:width+3;
-        if(total<=WIDTH-20 || attempt==2) break;
-        if(attempt==0) { height=60; width=SW60_W; atlas=&sw60_px[0][0]; }
-        else { height=48; width=SW48_W; atlas=&sw48_px[0][0]; }
-    }
-    int x=(WIDTH-total)/2;
-    y+=(72-height)/2;
-    for(const char *p=value;*p;p++) {
-        int index=*p>='0'&&*p<='9'?*p-'0':*p==':'?10:11;
-        bool punctuation=index>=10;
-        int first=punctuation?width/4:0;
-        int count=punctuation?width/2:width;
-        const unsigned char *glyph=atlas+index*height*width;
-        for(int row=0;row<height;row++) for(int col=0;col<count;col++) {
-            unsigned alpha=glyph[row*width+first+col];
-            if(alpha && x+col>=0 && x+col<WIDTH && y+row<HEIGHT) {
-                uint32_t *dst=&pixels[(x+col)*stride+HEIGHT-1-y-row];
-                *dst=0xff000000u|(alpha==255?color:blend(*dst,color,alpha));
-            }
-        }
-        x+=count+(punctuation?0:3);
-    }
-}
-
-
-static void clip_round(uint32_t *pixels,unsigned stride,int x,int y,int w,int h,int radius,uint32_t color);
-static void draw_timer(struct app *app,uint32_t *pixels,unsigned stride,int64_t now)
-{
-    CountdownState *t=&app->extra.countdown;
-    if(app->timer_started && !t->running && t->remaining_ms==0) {
-        app->timer_alarm=true;
-        app->timer_edit=false;
-        if(app->focus<3) app->focus=4;
-    }
-    bool active=app->timer_alarm||t->running||app->timer_started;
-    bool light=(BG&255)>128;
-    uint32_t card=light?0xe5e7eb:0x24262a;
-    uint32_t focus=light?0xd1d9e4:0x383d45;
-    if(active) {
+    const CountdownState *t=&app->extra.countdown;
+    char text[24];
+    if(app->timer_alarm||t->running||app->timer_started) {
         int64_t rem=tool_remaining(t->due_ms,t->remaining_ms,now,t->running);
         int sec=(int)((rem+999)/1000);
-        char value[24];
-        snprintf(value,sizeof value,"%02d:%02d:%02d",sec/3600,sec/60%60,sec%60);
-        stopwatch_digits(pixels,stride,63,value,app->timer_alarm?0xe85c62:INK);
-        small_centered(pixels,stride,155,app->timer_alarm?"TIME IS UP":t->running?"TIMER RUNNING":"PAUSED",MUTED);
-        int width=t->preset_ms>0?(int)(315*rem/t->preset_ms):0;
-        if(width<0) width=0;
-        if(width>315) width=315;
-        clip_round(pixels,stride,30,189,315,8,4,card);
-        if(width>=8) clip_round(pixels,stride,30,189,width,8,4,0x68b4e8);
-        else if(width>0) fill(pixels,stride,30,191,width,4,0x68b4e8);
+        snprintf(text,sizeof text,"%02d:%02d:%02d",sec/3600,sec/60%60,sec%60);
+        big_digits(pixels,stride,80,text,LOOK.ink);
+        line(pixels,stride,BODY,158,app->timer_alarm?"Time's Up":t->running?"Running":"Paused",LOOK.quiet);
+        progress_bar(pixels,stride,189,rem,t->preset_ms);
     } else {
         int sec=(int)(t->remaining_ms/1000);
         int parts[]={sec/3600,sec/60%60,sec%60};
-        const char *units[]={"hours","min","sec"};
+        static const char *const units[]={"Hours","Minutes","Seconds"};
         for(int col=0;col<3;col++) {
             int x=14+col*117,limit=col==0?24:60;
-            char text[8];
+            bool on=app->focus==col;
+            /* the values either side, plainer until the wheel turns them */
+            uint32_t beside=on && app->timer_edit?LOOK.ink:LOOK.quiet, ink=on?LOOK.lit_ink:LOOK.ink;
             snprintf(text,sizeof text,"%02d",(parts[col]+limit-1)%limit);
-            centered(pixels,stride,x,47,113,text,MUTED);
-            clip_round(pixels,stride,x,77,113,76,13,app->focus==col?focus:card);
-            if(app->focus==col && app->timer_edit)
-                clip_round(pixels,stride,x+22,146,69,3,1,0x68b4e8);
+            label(pixels,stride,BODY,CENTRE,x,49,113,24,text,beside);
+            round_fill(pixels,stride,x,77,113,82,12,on?LOOK.lit:LOOK.rest);
             snprintf(text,sizeof text,"%02d",parts[col]);
-            /* Render the two native-size coverage glyphs within each card. */
-            int start=x+(113-2*SW48_W-3)/2;
-            for(int digit=0;digit<2;digit++) {
-                const unsigned char *mask=sw48_px[text[digit]-'0'];
-                for(int row=0;row<48;row++) for(int c=0;c<SW48_W;c++) {
-                    unsigned alpha=mask[row*SW48_W+c];
-                    if(alpha) {
-                        uint32_t *dst=&pixels[(start+digit*(SW48_W+3)+c)*stride+HEIGHT-1-80-row];
-                        *dst=0xff000000u|(alpha==255?INK:blend(*dst,INK,alpha));
-                    }
-                }
-            }
-            small_line(pixels,stride,x+12,132,89,units[col],INK);
+            label(pixels,stride,DIGITS,CENTRE,x,84,113,face(DIGITS)->height,text,ink);
+            label(pixels,stride,SMALL,CENTRE,x,136,113,18,units[col],ink);
             snprintf(text,sizeof text,"%02d",(parts[col]+1)%limit);
-            centered(pixels,stride,x,160,113,text,MUTED);
+            label(pixels,stride,BODY,CENTRE,x,164,113,24,text,beside);
         }
-        small_centered(pixels,stride,190,app->timer_edit?"Wheel adjusts":"Centre edits / Swipe",MUTED);
     }
-    const char *labels[]={app->timer_alarm?"Dismiss":"Cancel",app->timer_alarm?"Done":t->running?"Pause":app->timer_started?"Resume":"Start"};
-    for(int k=0;k<2;k++) {
-        int x=k?205:20;
-        uint32_t bg=k?(t->running?0x742d35:0x164c2c):card;
-        uint32_t fg=k?(t->running?0xffc0c4:0x83f0a9):INK;
-        if(app->focus==k+3) clip_round(pixels,stride,x-2,216,154,58,28,light?0x63768c:0x8294a6);
-        clip_round(pixels,stride,x,218,150,54,27,bg);
-        centered(pixels,stride,x,234,150,labels[k],fg);
-    }
-
+    for(int i=3;i<5;i++) pill(pixels,stride,&layout->items[i],app->focus==i);
 }
 
 
@@ -2382,65 +2200,50 @@ static void watch_hand(uint32_t *pixels,unsigned stride,int cx,int cy,int r,int 
 {
     int x,y;
     watch_point(cx,cy,r,tick,&x,&y);
-    segment(pixels,stride,cx,cy,x,y,color);
-    segment(pixels,stride,cx+1,cy,x+1,y,color);
+    stroke(pixels,stride,cx,cy,x,y,2.5f,color);
     disc(pixels,stride,cx,cy,3,color);
 }
 static void watch_dial(uint32_t *pixels,unsigned stride,int cx,int cy,int r,int tick,bool big)
 {
-    uint32_t rim=blend(BG,INK,95),face=blend(BG,INK,16);
-    disc(pixels,stride,cx,cy,r,rim);
-    disc(pixels,stride,cx,cy,r-1,face);
+    disc(pixels,stride,cx,cy,r,LOOK.rest);
     for(int i=0;i<60;i++) {
         if(!big && i%5) continue;
         int x,y,x2,y2;
         watch_point(cx,cy,r-4,i,&x,&y);
         watch_point(cx,cy,r-(i%5?8:13),i,&x2,&y2);
-        segment(pixels,stride,x,y,x2,y2,i%5?MUTED:INK);
+        stroke(pixels,stride,x,y,x2,y2,i%5?1.0f:1.6f,i%5?LOOK.quiet:LOOK.ink);
         if(big && i%10==0) {
-            char label[8];
-            snprintf(label,sizeof label,"%d",i?i:60);
+            char text[16];
+            snprintf(text,sizeof text,"%d",i?i:60);
             watch_point(cx,cy,r-24,i,&x,&y);
-            centered(pixels,stride,x-15,y-11,30,label,INK);
+            label(pixels,stride,SMALL,CENTRE,x-15,y-11,30,22,text,LOOK.ink);
         }
     }
-    watch_hand(pixels,stride,cx,cy,r-17,tick,0xff942b);
+    watch_hand(pixels,stride,cx,cy,r-17,tick,LOOK.lit);
 }
-static void watch_controls(struct app *app,uint32_t *pixels,unsigned stride)
+static void watch_controls(struct app *app,uint32_t *pixels,unsigned stride,const struct layout *layout)
 {
-    int cy=282;
-    uint32_t action=app->running?0x932c32:0x14633c;
-    uint32_t symbol=app->running?0xffb9bb:0x65ffac;
-    disc(pixels,stride,64,cy,26,0x42464c);
-    disc(pixels,stride,311,cy,26,action);
-    if(app->running) {
-        centered(pixels,stride,20,cy-11,88,"Lap",0xffffff);
-        fill(pixels,stride,304,cy-9,5,18,symbol);
-        fill(pixels,stride,313,cy-9,5,18,symbol);
-    } else {
-        centered(pixels,stride,20,cy-11,88,"Reset",0xffffff);
-        /* Point the triangle to the right. */
-        for(int x=0;x<17;x++) fill(pixels,stride,305+x,cy-(17-x)/2,1,17-x,symbol);
-    }
-    const char *modes[]={"Digital","Analog","Hybrid"};
-    small_centered(pixels,stride,263,modes[app->stopwatch_mode],MUTED);
-    for(int i=0;i<3;i++) disc(pixels,stride,177+i*10,292,3,i==app->stopwatch_mode?INK:MUTED);
+    /* Centre starts and pauses, whatever the wheel is on: it turns the faces. */
+    for(int i=0;i<2;i++) pill(pixels,stride,&layout->items[i],i==0);
+    static const char *const modes[]={"Digital","Analog","Hybrid"};
+    line(pixels,stride,SMALL,276,modes[app->stopwatch_mode],LOOK.quiet);
+    for(int i=0;i<3;i++) disc(pixels,stride,177+i*10,296,3,i==app->stopwatch_mode?LOOK.ink:LOOK.quiet);
 }
-static void draw_stopwatch(struct app *app,uint32_t *pixels,unsigned stride,int64_t now)
+static void draw_stopwatch(struct app *app,uint32_t *pixels,unsigned stride,const struct layout *layout,int64_t now)
 {
     int64_t ms=elapsed(app,now);
     char value[64];
     format_elapsed(value,sizeof value,ms);
     if(app->stopwatch_mode==1) {
         watch_dial(pixels,stride,187,139,106,(int)(ms/1000%60),true);
-        watch_hand(pixels,stride,187,139,49,(int)(ms/60000%60),MUTED);
-        centered(pixels,stride,110,177,154,value,INK);
+        watch_hand(pixels,stride,187,139,49,(int)(ms/60000%60),LOOK.quiet);
+        label(pixels,stride,BODY,CENTRE,110,174,154,24,value,LOOK.ink);
     } else if(app->stopwatch_mode==2) {
         watch_dial(pixels,stride,78,78,37,(int)(ms/3600000%60),false);
         watch_dial(pixels,stride,187,78,37,(int)(ms/60000%60),false);
         watch_dial(pixels,stride,296,78,37,(int)(ms/1000%60),false);
-        stopwatch_digits(pixels,stride,120,value,INK);
-        fill(pixels,stride,30,219,315,1,MUTED);
+        big_digits(pixels,stride,140,value,LOOK.ink);
+        fill(pixels,stride,30,249,315,1,LOOK.rest);
         int lastx=0,lasty=0;
         unsigned count=app->lap_count<LAP_LIMIT?app->lap_count:LAP_LIMIT;
         int64_t max=1;
@@ -2450,78 +2253,46 @@ static void draw_stopwatch(struct app *app,uint32_t *pixels,unsigned stride,int6
         }
         for(unsigned i=0;i<count;i++) {
             int64_t v=app->laps[i]-(i+1<count?app->laps[i+1]:0);
-            int x=46+(int)i*92,y=245-(int)(v*30/max);
-            if(lastx) segment(pixels,stride,lastx,lasty,x,y,0xff942b);
-            disc(pixels,stride,x,y,3,0xff942b);
+            int x=46+(int)i*92,y=240-(int)(v*30/max);
+            if(lastx) stroke(pixels,stride,lastx,lasty,x,y,2,LOOK.lit);
+            disc(pixels,stride,x,y,3,LOOK.lit);
             lastx=x;lasty=y;
         }
     } else {
-        stopwatch_digits(pixels,stride,app->lap_count?40:84,value,INK);
+        big_digits(pixels,stride,app->lap_count?54:118,value,LOOK.ink);
         unsigned count=app->lap_count<LAP_LIMIT?app->lap_count:LAP_LIMIT;
         for(unsigned i=0;i<count;i++) {
             char lap[48],num[32];
             int64_t v=app->laps[i]-(i+1<count?app->laps[i+1]:0);
             format_elapsed(num,sizeof num,v);
             snprintf(lap,sizeof lap,"Lap %u",app->lap_count-i);
-            int y=122+(int)i*30;
-            fill(pixels,stride,20,y,335,1,blend(BG,INK,55));
-            draw_text(pixels,stride,25,y+4,lap,INK);
-            draw_text(pixels,stride,350-text_width(num),y+4,num,INK);
+            int y=126+(int)i*30;
+            fill(pixels,stride,20,y,335,1,LOOK.rest);
+            label(pixels,stride,BODY,LEFT,25,y,160,30,lap,LOOK.quiet);
+            label(pixels,stride,BODY,RIGHT,150,y,200,30,num,LOOK.ink);
         }
     }
-    watch_controls(app,pixels,stride);
+    watch_controls(app,pixels,stride,layout);
 }
 
-
-/* Rounded coverage masks use four subpixel samples per axis at the edge.
- * The interior uses ordinary spans; no temporary framebuffer is needed. */
-static unsigned clip_round_alpha(int x,int y,int w,int h,int radius)
-{
-    if(x<0||y<0||x>=w||y>=h) return 0;
-    int cx=x<radius?radius:x>=w-radius?w-radius:-1;
-    int cy=y<radius?radius:y>=h-radius?h-radius:-1;
-    if(cx<0||cy<0) return 255;
-    int hits=0;
-    for(int sy=0;sy<4;sy++) for(int sx=0;sx<4;sx++) {
-        int dx=x*8+sx*2+1-cx*8,dy=y*8+sy*2+1-cy*8;
-        hits+=dx*dx+dy*dy<=radius*radius*64;
-    }
-    return (unsigned)(hits*255/16);
-}
-static void clip_pixel(uint32_t *pixels,unsigned stride,int x,int y,uint32_t color,unsigned alpha)
-{
-    if(!alpha||x<0||x>=WIDTH||y<0||y>=HEIGHT) return;
-    uint32_t *dst=&pixels[x*stride+HEIGHT-1-y];
-    *dst=0xff000000u|(alpha==255?color:blend(*dst,color,alpha));
-}
-static void clip_round(uint32_t *pixels,unsigned stride,int x,int y,int w,int h,int radius,uint32_t color)
-{
-    for(int row=0;row<h;row++) for(int col=0;col<w;col++)
-        clip_pixel(pixels,stride,x+col,y+row,color,clip_round_alpha(col,row,w,h,radius));
-}
 
 static void draw_clip(struct app *app,uint32_t *pixels,unsigned stride)
 {
-    char label[96],title[80];
-    fit_text(title,sizeof title,app->clip_title,WIDTH-24,false);
-    centered(pixels,stride,0,39,WIDTH,title,INK);
+    char text[96];
+    line(pixels,stride,BODY,48,app->clip_title,LOOK.ink);
     if(app->clip_duration<5) {
-        small_centered(pixels,stride,75,"Song unavailable or shorter than 5s",MUTED);
+        line(pixels,stride,SMALL,74,"Not readable, or shorter than 5 seconds",LOOK.quiet);
         return;
     }
-    snprintf(label,sizeof label,"%d:%02d",app->clip_duration/60,app->clip_duration%60);
-    small_centered(pixels,stride,65,label,MUTED);
+    snprintf(text,sizeof text,"%d:%02d",app->clip_duration/60,app->clip_duration%60);
+    line(pixels,stride,SMALL,70,text,LOOK.quiet);
     int left=15+(int)((int64_t)345*app->clip_start/app->clip_duration);
     int right=15+(int)((int64_t)345*(app->clip_start+app->clip_length)/app->clip_duration);
     if(right-left<3) right=left+3;
     if(right>360) { right=360; if(left>357) left=357; }
-    const uint32_t paper=0x354e61, selected=0x68b4e8;
     /* Both regions share the same rounded mask, including at song ends. */
-    for(int y=0;y<112;y++) for(int x=0;x<345;x++) {
-        unsigned alpha=clip_round_alpha(x,y,345,112,15);
-        int px=x+15;
-        clip_pixel(pixels,stride,px,y+87,px>=left&&px<right?selected:paper,alpha);
-    }
+    for(int y=0;y<112;y++) for(int x=0;x<345;x++)
+        plot(pixels,stride,x+15,y+87,x+15>=left&&x+15<right?LOOK.lit:LOOK.rest,round_alpha(x,y,345,112,12));
     if(app->clip_wave_ready) {
         for(int i=0;i<75;i++) {
             int x=27+i*321/75;
@@ -2529,82 +2300,65 @@ static void draw_clip(struct app *app,uint32_t *pixels,unsigned stride)
             int first=i*320/75,last=(i+1)*320/75;
             for(int j=first;j<last;j++) if(app->clip_wave[j]>peak) peak=app->clip_wave[j];
             int height=3+(int)peak*86/255;
-            clip_round(pixels,stride,x,143-height/2,3,height,1,
-                       x+1>=left&&x+1<right?0xf1faff:0x91a9b8);
+            round_fill(pixels,stride,x,143-height/2,3,height,1,
+                       x+1>=left&&x+1<right?LOOK.lit_ink:LOOK.quiet);
         }
-    } else small_centered(pixels,stride,135,"Waveform unavailable",0xe0edf5);
-    for(int y=89;y<197;y++) {
-        unsigned l=clip_round_alpha(left-15,y-87,345,112,15);
-        unsigned r=clip_round_alpha(right-1-15,y-87,345,112,15);
-        clip_pixel(pixels,stride,left,y,0xd9f2ff,l);
-        clip_pixel(pixels,stride,right-1,y,0xd9f2ff,r);
     }
     int lx=clip_clamp(left-4,15,350),rx=clip_clamp(right-5,15,350);
     /* Separate vertically when a very short selection makes handles overlap. */
     int ly=129,ry=129;
     if(rx-lx<10) { ly=111; ry=151; }
-    clip_round(pixels,stride,lx,ly,10,28,5,0xffffff);
-    clip_round(pixels,stride,rx,ry,10,28,5,0xffffff);
-    if(app->clip_focus==0)
-        small_centered(pixels,stride,202,app->clip_edit?"Wheel moves selection":"",MUTED);
-    else if(app->clip_focus<3)
-        fill(pixels,stride,app->clip_focus==2?210:15,231,150,2,app->clip_edit?0x68b4e8:MUTED);
-    snprintf(label,sizeof label,"Start %d:%02d",app->clip_start/60,app->clip_start%60);
-    draw_text_fitted(pixels,stride,15,209,160,label,INK);
-    int end=app->clip_start+app->clip_length;
-    snprintf(label,sizeof label,"End %d:%02d",end/60,end%60);
-    draw_text_fitted(pixels,stride,210,209,150,label,INK);
-    snprintf(label,sizeof label,"%d seconds%s",app->clip_length,app->clip_edit?"  /  Wheel adjusts":"");
-    small_centered(pixels,stride,233,app->clip_status<0?(app->clip_error[0]?app->clip_error:"Audio operation failed"):app->clip_status==1?"Preview requested":app->clip_status==2?"Preparing audio...":label,ACCENT);
     for(int i=0;i<2;i++) {
-        int x=15+i*177;
-        uint32_t color=i?0x68b4e8:0x30363d;
-        if(app->clip_focus==i+3) clip_round(pixels,stride,x-2,251,172,47,13,0x80baff);
-        clip_round(pixels,stride,x,253,168,43,11,color);
-        if(!i) for(int j=0;j<10;j++) fill(pixels,stride,x+30+j,274-(10-j)/2,1,10-j,0xffffff);
-        centered(pixels,stride,x+(i?0:12),263,168-(i?0:12),i?"Save MP3":"Preview",i?0x122536:0xffffff);
+        int x=i?rx:lx,y=i?ry:ly;
+        round_fill(pixels,stride,x-1,y-1,12,30,6,LOOK.page);
+        round_fill(pixels,stride,x,y,10,28,5,LOOK.ink);
     }
+    /* The clip's length, its start and its end: the wheel's one on a pill, lit as it changes it. */
+    int end=app->clip_start+app->clip_length;
+    for(int i=0;i<3;i++) {
+        static const struct { int x,w; } chip[]={{134,106},{20,110},{244,110}};
+        bool on=app->clip_focus==i, lit=on && app->clip_edit;
+        if(i==0) snprintf(text,sizeof text,"%d sec",app->clip_length);
+        else snprintf(text,sizeof text,"%s %d:%02d",i==1?"Start":"End",(i==1?app->clip_start:end)/60,(i==1?app->clip_start:end)%60);
+        if(on) round_fill(pixels,stride,chip[i].x,205,chip[i].w,28,14,lit?LOOK.lit:LOOK.rest);
+        label(pixels,stride,BODY,CENTRE,chip[i].x,205,chip[i].w,28,text,lit?LOOK.lit_ink:LOOK.ink);
+    }
+    line(pixels,stride,SMALL,245,app->clip_status<0?app->clip_error[0]?app->clip_error:"That did not work":
+         app->clip_status==1?"Playing the preview":app->clip_status==2?"Preparing audio" GLYPH_ELLIPSIS:
+         app->clip_wave_ready?"":"No waveform",LOOK.quiet);
+    for(int i=0;i<2;i++)
+        control(pixels,stride,20+i*172,258,163,36,18,app->clip_focus==i+3,i?"Save MP3":"Preview");
 }
 void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, time_t utc, const struct tm *today)
 {
     extra_tick(&app->extra,now);
+    if(app->screen==COUNTDOWN && app->timer_started && !app->extra.countdown.running && !app->extra.countdown.remaining_ms) {
+        app->timer_alarm=true;
+        app->timer_edit=false;
+        if(app->focus<3) app->focus=4;
+    }
     /* Recover before indexing the month-name and day-count tables. */
     if (app->screen == CALENDAR &&
         (app->month < 0 || app->month >= 12 || app->year < 1 || app->year > 9999))
         set_today(app, today);
     struct layout layout;
     make_layout(app, &layout);
-    fill(pixels, stride, 0, 0, WIDTH, HEIGHT, BG);
-    /* q2-pod's 26 px status bar: the theme's gloss/flat bar, its bottom
-     * line, and the centred screen title (the calendar's month + year).
-     * There is no "< Back" label: the wheel's Return key already goes
-     * back, so the bar keeps only the title. */
-    vgrad(pixels, stride, 0, 0, WIDTH, Q2POD_BAR_H, SCHEME.bar, Q2POD_BAR_STOPS);
-    if (SCHEME.bar_line2)
-        fill(pixels, stride, 0, Q2POD_BAR_H - 2, WIDTH, 1, SCHEME.bar_line2);
-    fill(pixels, stride, 0, Q2POD_BAR_H - 1, WIDTH, 1, SCHEME.bar_line);
+    fill(pixels, stride, 0, 0, WIDTH, HEIGHT, LOOK.page);
+    fill(pixels, stride, 0, 0, WIDTH, LOOK.bar_h, LOOK.bar);
+    fill(pixels, stride, 0, LOOK.bar_h - 1, WIDTH, 1, LOOK.bar_line);
     char title[32];
     if (app->screen == CALENDAR)
         snprintf(title, sizeof title, "%s %d", months[app->month], app->year);
     else if(app->screen==CAL_AGENDA)
         snprintf(title,sizeof title,"%s %d",months[app->month],app->calendar_day);
-    else if (app->screen == CAL_SETTINGS)
-        snprintf(title,sizeof title,"Google Calendar");
     else if (app->screen == WC_DETAIL)
         snprintf(title, sizeof title, "%s", WC_CITIES[app->wc_selected].name);
-    else if(app->screen==RINGTONE)
-        snprintf(title,sizeof title,"Edit Alarm Sound");
     else
         snprintf(title, sizeof title, "%s", titles[app->screen]);
-    if (app->screen == EDIT_TASK && app->draft[0])
-        snprintf(title, sizeof title, "New task  %u/%u",
-                 (unsigned)strlen(app->draft) % 1000u, (unsigned)TASK_LENGTH);
-    if (SCHEME.caps_bar)
-        upper(title);
-    centered(pixels, stride, 0, 3, WIDTH, title, INK);
+    label(pixels, stride, TITLE, CENTRE, 60, 0, WIDTH - 120, LOOK.bar_h, title, LOOK.ink);
     char value[64];
     if(app->screen==RINGTONE) { draw_clip(app,pixels,stride); return; }
-    if(app->screen==COUNTDOWN) { draw_timer(app,pixels,stride,now); return; }
+    if(app->screen==COUNTDOWN) { draw_timer(app,pixels,stride,&layout,now); return; }
 
     switch (app->screen) {
     case POMODORO: case METRONOME: case COUNTDOWN: case CONVERTER:
@@ -2616,34 +2370,35 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
                       app->screen==RANDOMIZER?TOOL_RANDOM:
                       app->screen==DATE_CALC?TOOL_DATE:
                       app->screen==ENGINEERING?TOOL_ENGINEERING:TOOL_COUNTER;
-        char first[96],second[96],third[96];
-        extra_display(&app->extra,kind,now,today,first,sizeof first,
-                      second,sizeof second,third,sizeof third);
         if(kind==TOOL_METRONOME) {
-            /* The classic pyramid replaces the text lines and the old
-             * beat dots: the swinging pendulum is the visual beat. */
-            (void)second;
-            draw_metronome(app,pixels,stride,now,first,third);
+            char tempo[96],unused[96];
+            extra_display(&app->extra,kind,now,today,tempo,sizeof tempo,unused,sizeof unused,unused,0);
+            draw_metronome(app,pixels,stride,now,tempo);
         } else {
             tool_hero(app,pixels,stride,now,today);
         }
         break;
     }
     case STOPWATCH:
-        draw_stopwatch(app,pixels,stride,now);
+        draw_stopwatch(app,pixels,stride,&layout,now);
         return;
     case CALENDAR:
         draw_calendar(app, pixels, stride, today);
         break;
     case TODO:
-        if (!app->task_count)
-            draw_text(pixels, stride, 18, 44, "No tasks yet", MUTED);
-        break;
+        for (int i = 0; i < layout.count; ++i) {
+            const struct button *item = &layout.items[i];
+            bool task = item->code < app->task_count;
+            draw_row(pixels, stride, item, item->code == app->focus, NULL,
+                     task ? app->tasks[item->code].done ? "Done" : "" : app->save_failed ? "Not Saved" : "", true);
+        }
+        return;
     case TASK_ACTIONS: {
         char lines[TASK_LINES][TASK_LENGTH + 4];
-        int count = wrap_lines(app->tasks[app->task_index].text, WIDTH - 40, lines, TASK_LINES);
+        int count = wrap_lines(app->tasks[app->task_index].text, WIDTH - 2 * LOOK.text_x, lines, TASK_LINES);
         for (int i = 0; i < count; ++i)
-            draw_text(pixels, stride, 20, TASK_TEXT_Y + i * TASK_LINE_H, lines[i], INK);
+            label(pixels, stride, BODY, LEFT, LOOK.text_x, LOOK.bar_h + 8 + i * TASK_LINE_H, WIDTH - 2 * LOOK.text_x,
+                  TASK_LINE_H, lines[i], LOOK.ink);
         break;
     }
     case EDIT_TASK: {
@@ -2652,80 +2407,70 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
          * multi-tap can still change. */
         int pending = t9_pending(app, now);
         char shown[TASK_LENGTH + 8];
-        fit_text(shown, sizeof shown, app->draft[0] ? app->draft : "Task name", 327, true);
-        fill(pixels, stride, KB_X, 32, WIDTH - 2 * KB_X, 30, PANEL);
-        draw_text_fitted(pixels, stride, 20, 36, 327, shown, app->draft[0] ? INK : MUTED);
-        int caret = 20 + (app->draft[0] ? text_width(shown) : 0);
+        fit_text(shown, sizeof shown, BODY, app->draft[0] ? app->draft : "Task name", 300, true);
+        round_fill(pixels, stride, 20, 34, WIDTH - 40, 30, 8, LOOK.rest);
+        label(pixels, stride, BODY, LEFT, 30, 34, 300, 30, shown, app->draft[0] ? LOOK.ink : LOOK.quiet);
+        int caret = app->draft[0] ? 30 + text_width(BODY, shown) : 27;
         if (pending >= 0 && app->draft[0]) {
-            int w = f20_adv[glyph((unsigned char)shown[strlen(shown) - 1])];
-            fill(pixels, stride, caret - w, 57, w, 2, ACCENT);
+            int w = text_width(BODY, shown + strlen(shown) - 1);
+            fill(pixels, stride, caret - w, 59, w, 2, LOOK.lit);
         } else
-            fill(pixels, stride, caret + 1, 36, 2, 22, ACCENT);
-        /* The open key's letters, the one in the text selected. */
+            fill(pixels, stride, caret + 1, 39, 2, 20, LOOK.lit);
+        /* The open key's letters, the one in the text lit; else how long the name is. */
         if (pending >= 0) {
             char set[8];
             t9_letters(app, pending, set, sizeof set);
             for (int i = 0; set[i]; ++i) {
                 char one[2] = {set[i], 0};
-                int x = 20 + i * 26;
+                int x = 24 + i * 26;
                 bool on = i == app->t9_tap;
                 if (on)
-                    paint_selection(pixels, stride, x, 65, 24, 24);
-                centered(pixels, stride, x, 66, 24, one, on ? sel_text_color() : INK);
+                    round_fill(pixels, stride, x, 66, 24, 24, 6, LOOK.lit);
+                label(pixels, stride, BODY, CENTRE, x, 66, 24, 24, one, on ? LOOK.lit_ink : LOOK.ink);
             }
+        }
+        if (app->draft[0]) {
+            snprintf(value, sizeof value, "%u of %u", (unsigned)strlen(app->draft) % 1000u, (unsigned)TASK_LENGTH);
+            label(pixels, stride, SMALL, RIGHT, 200, 66, 150, 24, value, LOOK.quiet);
         }
         break;
     }
     case CALCULATOR:
-        fill(pixels, stride, 18, 34, 339, 36, PANEL);
-        if (app->op && !app->error) {
-            snprintf(value, sizeof value, "%c", app->op);
-            draw_text(pixels, stride, 30, 43, value, MUTED);
-        }
-        draw_text(pixels, stride, 345 - text_width(app->number), 43, app->number, INK);
+        if (app->op && !app->error)
+            label(pixels, stride, BIG, LEFT, 24, 40, 40, 48, calculator_label(app->op), LOOK.quiet);
+        label(pixels, stride, BIG, RIGHT, 64, 40, 284, 48, app->number, LOOK.ink);
         break;
     case WORLD_CLOCK:
         for (int i = 0; i < layout.count; ++i) {
-            if (layout.items[i].code == app->wc_count) {
-                /* The World map footer button below the rows. */
-                bool selected = app->focus == app->wc_count;
-                paint_list_row(pixels, stride, &layout.items[i], selected);
-                char label[32];
-                snprintf(label, sizeof label, "%s", app->wc_save_failed ? "Save failed / Add" : "+ Add time zone");
-                if (SCHEME.caps_rows)
-                    upper(label);
-                int y = layout.items[i].y + (layout.items[i].h - F20_H) / 2;
-                draw_text_fitted(pixels, stride, SCHEME.text_x, y,
-                                 WIDTH - SCHEME.text_x - 40, label,
-                                 selected ? sel_text_color() : INK);
-                if (selected)
-                    draw_text(pixels, stride, 322, y, ">",
-                              SCHEME.painter == Q2POD_SEL_CARD ? SCHEME.chevron
-                                                               : sel_text_color());
-            } else
+            if (layout.items[i].code == app->wc_count)
+                draw_row(pixels, stride, &layout.items[i], app->focus == app->wc_count, NULL,
+                         app->wc_save_failed ? "Not Saved" : "", true);
+            else
                 draw_world_clock_row(app, pixels, stride, &layout.items[i], utc, today);
         }
-        break;
+        return;
     case WC_MAP:
-        draw_world_clock_map(app, pixels, stride, utc, today);
-        break;
+        draw_world_clock_map(app, pixels, stride, utc);
+        return;
     case WC_DETAIL:
         draw_world_clock_detail(app, pixels, stride, utc);
         break;
     case CAL_AGENDA:
-        if(!app->calendar_agenda_count) draw_text(pixels,stride,18,48,"No cached events",MUTED);
+        if(!app->calendar_agenda_count) line(pixels,stride,BODY,150,"No Events",LOOK.quiet);
         for(unsigned i=0;i<6 && i+(unsigned)app->calendar_page*6<app->calendar_agenda_count;++i)
-            draw_text_fitted(pixels,stride,18,42+(int)i*37,339,app->calendar_agenda[i],INK);
+            label(pixels,stride,BODY,LEFT,22,36+(int)i*37,331,37,app->calendar_agenda[i],LOOK.ink);
         break;
     case CAL_SETTINGS: {
-        const char *status=app->calendar_status==1?"Working...":app->calendar_status==2?"Synced":app->calendar_status==4?"Authorize on phone":app->calendar_status==5?"Connected":app->calendar_status<0?"Unavailable":"Not connected";
-        draw_text_fitted(pixels,stride,18,34,339,status,INK);
-        draw_text_fitted(pixels,stride,18,237,339,app->calendar_last[0]?app->calendar_last:"Last synced: Never",MUTED);
-        if(app->calendar_url[0]) {
-            for(unsigned i=0;i<3 && i*42<strlen(app->calendar_url);++i) {
-                char line[43]; snprintf(line,sizeof line,"%.42s",app->calendar_url+i*42);
-                small_line(pixels,stride,18,258+i*17,339,line,INK);
-            }
+        static const char *const status[]={"Not Connected",("Working" GLYPH_ELLIPSIS),"Synced","","Authorize on Your Phone","Connected"};
+        int state=app->calendar_status;
+        for(int i=0;i<layout.count;i++)
+            draw_row(pixels,stride,&layout.items[i],i==app->focus,
+                     i==0?state<0?"Unavailable":status[state<6&&status[state][0]?state:0]:
+                     i==1?app->calendar_last[0]?app->calendar_last:"Last Synced: Never":NULL,"",false);
+        int y=layout.items[2].y+layout.items[2].h+10;
+        for(unsigned i=0;i<3 && i*42<strlen(app->calendar_url);++i) {
+            snprintf(value,sizeof value,"%.42s",app->calendar_url+i*42);
+            line(pixels,stride,SMALL,y+9+(int)i*18,value,LOOK.ink);
         }
         break;
     }
@@ -2733,96 +2478,23 @@ void app_draw(struct app *app, uint32_t *pixels, unsigned stride, int64_t now, t
         break;
     }
 
-    /* World Clock rows are drawn above; the generic list loop below
-     * would draw them a second time. The map has no list rows. */
-    if (app->screen == WORLD_CLOCK || app->screen == WC_MAP)
-        return;
-
     for (int i = 0; i < layout.count; ++i) {
         const struct button *item = &layout.items[i];
-        if(app->screen==CALENDAR && item->code>100) continue;
         bool selected = i == app->focus;
-        int y = item->y + (item->h - F20_H) / 2;
-        bool list = app->screen == HOME || app->screen == TIME_GROUP ||
-                    app->screen == TOOL_GROUP || app->screen == TASK_ACTIONS || app->screen == CAL_SETTINGS ||
-                    (app->screen == TODO && item->code >= 0);
-        if (list) {
-            /* System list rows: theme selection painter, theme text
-             * edge, chevron on the selected row only. */
-            paint_list_row(pixels, stride, item, selected);
-            char full[sizeof item->label], label[sizeof item->label];
-            snprintf(full, sizeof full, "%s", item->label);
-            if (SCHEME.caps_rows)
-                upper(full);
-            uint32_t color = selected ? sel_text_color() : INK;
-            const bool with_icon=app->screen==HOME || app->screen==TIME_GROUP ||
-                                 app->screen==TOOL_GROUP;
-            int label_x=SCHEME.text_x;
-            if(with_icon) {
-                draw_font_icon(pixels,stride,label_x,y+2,
-                               menu_icon((enum screen)item->code),color);
-                label_x+=19;
-            }
-            /* Task names (up to TASK_LENGTH) end in "..." rather than
-             * squeezing; menu labels keep draw_text_fitted's narrowing. */
-            if (app->screen == TODO)
-                fit_text(label, sizeof label, full, WIDTH - label_x - 40, false);
-            else
-                snprintf(label, sizeof label, "%s", full);
-            draw_text_fitted(pixels,stride,label_x,y,
-                             WIDTH-label_x-40,label,color);
-            if (selected)
-                draw_text(pixels, stride, 322, y, ">",
-                          SCHEME.painter == Q2POD_SEL_CARD ? SCHEME.chevron
-                                                           : sel_text_color());
-        } else {
-            /* Dedicated tool controls: a clear primary action and calm
-             * secondary keys, preserving Q2 Pod's selection painter. */
-            bool tool=app->screen>=POMODORO && app->screen<=EVENT_COUNTER &&
-                      app->screen!=METRONOME; /* Preserve PR #9 controls. */
-            uint32_t color=selected?sel_text_color():INK;
-            if(selected)
-                paint_selection(pixels,stride,item->x,item->y,item->w,item->h);
-            else if(app->screen==EDIT_TASK) {
-                /* T9 keys, as Q2's: letter keys light, function keys
-                 * the theme's darker fill, Done the accent. */
-                if(item->code==T9_DONE) {
-                    fill(pixels,stride,item->x,item->y,item->w,item->h,SCHEME.accent_top);
-                    color=0xffffffu;
-                } else if(t9_function(item->code)) {
-                    /* Q2's slate function keys, white-lettered. */
-                    bool light=(BG&0xffu)>0x80u;
-                    fill(pixels,stride,item->x,item->y,item->w,item->h,
-                         light?0x7e8693u:0x3a3d42u);
-                    color=0xffffffu;
-                } else {
-                    fill(pixels,stride,item->x,item->y,item->w,item->h,PANEL);
-                    uint32_t edge=SCHEME.paper==0?0x414141u:0xc6c6c6u;
-                    outline(pixels,stride,item->x,item->y,item->w,item->h,edge);
-                }
-            } else if(tool) {
-                if(item->code==0 || (app->screen==DATE_CALC && item->code==4)) {
-                    fill(pixels,stride,item->x,item->y,item->w,item->h,
-                         SCHEME.accent_top);
-                    color=0xffffffu;
-                } else {
-                    fill(pixels,stride,item->x,item->y,item->w,item->h,SCHEME.fill);
-                    uint32_t edge=SCHEME.paper==0?0x414141u:0xc6c6c6u;
-                    outline(pixels,stride,item->x,item->y,item->w,item->h,edge);
-                }
-            } else
-                fill(pixels,stride,item->x,item->y,item->w,item->h,PANEL);
-            /* Some labels (e.g. +/-10 BPM) are wider than the four-key
-             * secondary strips. Fit those labels without clipping. */
-            int label_x=item->x+(item->w-text_width(item->label))/2;
-            if(label_x<item->x+4)label_x=item->x+4;
-            if(tool && item->y>=250 && app->screen!=CONVERTER)
-                small_line(pixels,stride,item->x+3,
-                           item->y+(item->h-15)/2,item->w-6,
-                           item->label,color);
-            else
-                draw_text_fitted(pixels,stride,label_x,y,
-                                 item->w-(label_x-item->x)-4,item->label,color);
+        switch (app->screen) {
+        case CALENDAR: case CAL_AGENDA:
+            if (item->code <= 100) /* the days are drawn */
+                pill(pixels, stride, item, selected);
+            break;
+        case HOME: case TIME_GROUP: case TOOL_GROUP: case TASK_ACTIONS:
+            draw_row(pixels, stride, item, selected, NULL, "", app->screen != TASK_ACTIONS);
+            break;
+        case CAL_SETTINGS:
+            break;
+        default:
+            control(pixels, stride, item->x, item->y, item->w, item->h, 10, selected, item->label);
         }
     }
+    if (app->confirm)
+        draw_popup(app, pixels, stride);
 }

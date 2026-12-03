@@ -29,6 +29,22 @@ static void tap(int x, int y, int64_t now)
     send(message, now);
 }
 
+/* Row i of a one-line list under Minimal, the default theme: 48 px from its 30 px bar. */
+static void tap_row(int i, int64_t now)
+{
+    tap(50, 30 + 48 * i + 20, now);
+}
+
+static uint32_t at(int x, int y)
+{
+    return pixels[x * HEIGHT + HEIGHT - 1 - y] & 0xffffff;
+}
+
+static void theme_is(const char *config, int hour)
+{
+    app_theme(config, "", NULL, hour);
+}
+
 static void back(void)
 {
     send("k u 170", 5000);
@@ -38,12 +54,12 @@ static void stopwatch(void)
 {
     send("k u 218", 0);
     assert(app.screen == STOPWATCH);
-    /* Buttons: y=190..235. */
+    /* Buttons: y=254..313. */
     tap(311, 282, 100);
     tap(64, 282, 1600);
     tap(311, 282, 2400);
     assert(!app.running && app.elapsed == 2300 && app.laps[0] == 1500);
-    /* The 4x readout's digits reach y=100..110; the old 18 px text ended near y=96. */
+    /* The readout's digits, above the laps. */
     uint32_t paper = pixels[2 * HEIGHT + HEIGHT - 1 - 120];
     int ink = 0;
     for (int y = 65; y < 105; ++y)
@@ -66,10 +82,11 @@ static void stopwatch(void)
 
 static void calendar(void)
 {
-    tap(50, 138, 0); /* Calendar row: y=90..121 */
+    tap_row(3, 0); /* Calendar */
     assert(app.screen == CALENDAR && app.year == 2024 && app.month == 1);
-    /* Minimal dark: today is the card fill (0x2b2b2b) in its new grid cell. */
-    assert(pixels[235 * HEIGHT + HEIGHT - 1 - 176] == 0xff2b2b2b);
+    /* Today is a control at rest in its grid cell; the wheel's day is lit. */
+    assert(at(222, 176) == 0x2c2c2e);
+    assert(at(222, 80) == 0xd8d8d8);
     for (int i = 0; i < 10; ++i)
         tap(50, 252, 0);
     assert(app.year == 2023 && app.month == 3);
@@ -91,7 +108,7 @@ static void calendar_direct_launch(void)
         /* No calendar day may appear between the six-week grid and buttons. */
         uint32_t paper = pixels[2 * HEIGHT + HEIGHT - 1 - 220];
         for (int x = 19; x < 355; ++x)
-            for (int y = 220; y < 247; ++y)
+            for (int y = 213; y < 232; ++y)
                 assert(pixels[x * HEIGHT + HEIGHT - 1 - y] == paper);
     }
     /* December -> January -> December, using the actual touch buttons. */
@@ -146,19 +163,19 @@ static void wheel(void)
 
 static void worldclock(void)
 {
-    tap(50, 106, 0);
-    assert(app.screen == WORLD_CLOCK && app.focus == 0 && app.wc_top == 0);
+    tap_row(2, 0);
+    assert(app.screen == WORLD_CLOCK && app.focus == 0 && app.list_top == 0);
     assert(app.wc_count == 0); /* Fresh installation has no saved cities. */
-    app_theme("[IPOD]\nTHEME=1\nCLASSIC_LIGHT_ACCENT=0\nLIGHT=1\n", 12);
+    theme_is("[IPOD]\nTHEME=1\nLIGHT=1\n", 12);
     app_draw(&app, pixels, HEIGHT, 0, UTC, &today);
-    assert(pixels[2 * HEIGHT + HEIGHT - 1 - 286] == 0xff94c7de);
-    tap(187, 303, 0);
+    assert(at(2, 26) == 0x008ade && at(2, 57) == 0x008ade && at(2, 58) == 0xffffff);
+    tap(187, 42, 0); /* Add Time Zone */
     assert(app.screen == WC_MAP);
     int city = WC_MAP_ORDER[app.wc_map];
     send("k u 218", 0);
     assert(app.screen == WORLD_CLOCK && app.wc_count == 1);
     assert(app.wc_saved[0] == city && app.focus == 0);
-    assert(pixels[2 * HEIGHT + HEIGHT - 1 - 26] == 0xff94c7de);
+    assert(at(2, 26) == 0x008ade && at(2, 77) == 0x008ade && at(2, 78) == 0xffffff);
     tap(50, 42, 0);
     assert(app.screen == WC_DETAIL && app.wc_selected == city);
     back();
@@ -171,20 +188,21 @@ static void worldclock(void)
     assert(unlink(path) == 0);
     back();
     assert(app.screen == HOME);
+    theme_is("", 12);
 }
 
-/* T9 keypad key k: 4x4 from (12, 92), 86x52 keys, 2 px / 3 px apart.
- * 0 ,  1 abc  2 def  3 DEL / 4 ghi 5 jkl 6 mno 7 ABC /
- * 8 pqrs 9 tuv 10 wxyz 11 123 / 12 .?! 13 space 14 Done 15 CLR */
+/* T9 keypad key k: 4x4 from (20, 92), 82x48 keys, 2 px / 3 px apart.
+ * 0 ,  1 abc  2 def  3 Del / 4 ghi 5 jkl 6 mno 7 ABC /
+ * 8 pqrs 9 tuv 10 wxyz 11 123 / 12 .?! 13 space 14 Done 15 Clear */
 static void key(int k, int64_t now)
 {
-    tap(12 + k % 4 * 88 + 43, 92 + k / 4 * 55 + 26, now);
+    tap(20 + k % 4 * 84 + 41, 92 + k / 4 * 51 + 24, now);
 }
 
 static void t9(void)
 {
-    tap(50, 170, 0); /* To-do row */
-    tap(50, 250, 0); /* + New task */
+    tap_row(4, 0); /* To-Do List */
+    tap_row(0, 0); /* New Task */
     assert(app.screen == EDIT_TASK && app.focus == 1); /* wheel on abc */
     key(1, 1000);
     key(1, 1500);           /* multi-tap: a -> b */
@@ -204,10 +222,10 @@ static void t9(void)
     key(4, 6200);
     assert(!strcmp(app.draft, "badG44"));
     key(13, 7000);          /* space */
-    key(3, 7100);           /* DEL */
+    key(3, 7100);           /* Del */
     key(3, 7200);
     assert(!strcmp(app.draft, "badG4"));
-    key(15, 8000);          /* CLR */
+    key(15, 8000);          /* Clear */
     assert(!app.draft[0]);
     key(14, 8100);          /* Done on an empty name keeps the editor */
     assert(app.screen == EDIT_TASK);
@@ -218,28 +236,44 @@ static void t9(void)
 
 static void tasks(const char *path)
 {
-    tap(50, 170, 0); /* To-do row: y=122..153 */
-    tap(50, 250, 0);
+    tap_row(4, 0); /* To-Do List */
+    tap_row(0, 0); /* New Task */
     assert(app.screen == EDIT_TASK);
     key(7, 0);  /* ABC */
     key(1, 0);  /* A */
     key(14, 0); /* Done */
     assert(app.screen == TODO && app.task_count == 1);
-    tap(50, 42, 0); /* task row 0: y=26..57 */
-    tap(50, 82, 0);  /* Mark done row: y=66..97 */
+    tap_row(0, 0);
+    tap(50, 90, 0); /* Mark Done row: y=70..117 */
     app_init(&app, path);
     assert(app.task_count == 1 && app.tasks[0].done && !strcmp(app.tasks[0].text, "A"));
 
-    tap(50, 170, 0);
-    tap(50, 42, 0);
-    tap(50, 114, 0); /* Delete task row: y=98..129 */
+    /* Delete Task asks, with the wheel on Cancel: Return, Cancel and a tap
+     * beside the pop-up leave the task, Delete deletes it. */
+    tap_row(4, 0);
+    tap_row(0, 0);
+    tap(50, 140, 0); /* Delete Task row: y=118..165 */
+    assert(app.confirm == CONFIRM_DELETE && !app.confirm_act);
+    back();
+    assert(!app.confirm && app.screen == TASK_ACTIONS && app.task_count == 1);
+    send("k u 218", 0);
+    assert(app.confirm == CONFIRM_DELETE);
+    tap(20, 190, 0);
+    assert(app.confirm == CONFIRM_DELETE);
+    send("k u 218", 0);
+    assert(!app.confirm && app.task_count == 1);
+    send("k u 218", 0);
+    send("w -28", 0);
+    assert(app.confirm_act);
+    send("k u 218", 0);
+    assert(app.screen == TODO && app.task_count == 0);
     app_init(&app, path);
     assert(app.task_count == 0);
 
     /* Names hold TASK_LENGTH (140) characters; the 141st is ignored,
      * and the full name survives a save and reload. */
-    tap(50, 170, 0);
-    tap(50, 250, 0);
+    tap_row(4, 0);
+    tap_row(0, 0);
     key(11, 0); /* 123: one "2" per press */
     for (int i = 0; i <= TASK_LENGTH; ++i)
         key(1, 0);
@@ -247,40 +281,88 @@ static void tasks(const char *path)
     key(14, 0); /* Done */
     app_init(&app, path);
     assert(app.task_count == 1 && strlen(app.tasks[0].text) == TASK_LENGTH);
-    /* 140 "2"s (10 px each) wrap onto five 335 px lines, so the options
-     * rows start at y=34+5*22+8=152: Mark done 152..183, Delete 184..215. */
-    tap(50, 170, 0);
-    tap(50, 42, 0);
+    /* 140 "2"s (9 px each) wrap onto five 299 px lines, so the rows start
+     * at y=38+5*24+8=166: Mark Done 166..213, Delete Task 214..261. */
+    tap_row(4, 0);
+    tap_row(0, 0);
     assert(app.screen == TASK_ACTIONS);
-    tap(50, 168, 0);
+    tap(50, 190, 0);
     assert(app.tasks[0].done);
-    tap(50, 42, 0);
-    tap(50, 200, 0);
+    tap_row(0, 0);
+    tap(50, 238, 0);
+    tap(187, 190, 0); /* the pop-up's Delete: y=175..206 */
     app_init(&app, path);
     assert(app.task_count == 0);
+}
+
+/* A list longer than the screen keeps the wheel's row in sight, and a drag scrolls it. */
+static void scrolling(const char *path)
+{
+    static const char *const themes[] = {"", "[IPOD]\nTHEME=1\n"};
+    for (int t = 0; t < 2; ++t) {
+        theme_is(themes[t], 12);
+        app_init(&app, path);
+        app.task_count = TASK_LIMIT - 1;
+        for (int i = 0; i < app.task_count; ++i)
+            snprintf(app.tasks[i].text, sizeof app.tasks[i].text, "Task %d", i);
+        app.screen = TODO;
+        send("w -2800", 0);
+        assert(app.focus == TASK_LIMIT - 1 && app.list_top == TASK_LIMIT - (t ? 8 : 5)); /* New Task */
+        send("w 2800", 5000);
+        assert(app.focus == 0 && app.list_top == 0);
+        int row_h = t ? 32 : 48;
+        send("t d 100 200", 6000);
+        send("t m 100 195", 6000); /* too short to be a drag */
+        assert(app.list_top == 0);
+        char message[40];
+        snprintf(message, sizeof message, "t m 100 %d", 200 - 3 * row_h);
+        send(message, 6000);
+        assert(app.list_top == 3);
+        snprintf(message, sizeof message, "t u 100 %d", 200 - 3 * row_h);
+        send(message, 6000);
+        assert(app.screen == TODO && app.focus == 0); /* a drag opens nothing */
+        tap(50, 100, 6000);
+        assert(app.screen == TASK_ACTIONS && app.task_index == (t ? 5 : 4));
+        back();
+        assert(app.screen == TODO && app.focus == app.task_index);
+        send("t d 100 100", 7000);
+        send("t m 100 319", 7000);
+        send("t u 100 319", 7000);
+        assert(app.list_top == 0);
+        /* The last row a list takes: no New Task once it is full. */
+        app.task_count = TASK_LIMIT;
+        send("w -2800", 8000);
+        assert(app.focus == TASK_LIMIT - 1);
+        send("k u 218", 8000);
+        assert(app.screen == TASK_ACTIONS);
+    }
+    theme_is("", 12);
+    app_init(&app, path);
 }
 
 static void expanded_utilities(void)
 {
     /* Unfinished categories are hidden on HOME but implementation stays
      * testable by entering their screens directly. */
+    theme_is("[IPOD]\nTHEME=1\n",12);
     tap(50,235,0);
     assert(app.screen==HOME);
     tap(50,267,0);
     assert(app.screen==HOME);
+    theme_is("",12);
     app.screen=TIME_GROUP;
     app.focus=0;
-    tap(50,42,0);
+    tap_row(0,0);
     assert(app.screen==POMODORO);
     tap(50,212,1000);
     assert(app.extra.pomo.running);
     back();assert(app.screen==TIME_GROUP);
-    tap(50,78,5000);
+    tap_row(1,5000);
     assert(app.screen==METRONOME);
-    tap(70,240,6000); /* Start: metronome keys sit at y=226..253 now */
+    tap(70,240,6000); /* Start: y=222..253 */
     assert(app.extra.metro.running);
     back();assert(app.screen==TIME_GROUP);
-    tap(50,114,7000);
+    tap_row(2,7000);
     assert(app.screen==COUNTDOWN);
     tap(280,240,7000);
     assert(app.extra.countdown.running);
@@ -290,13 +372,13 @@ static void expanded_utilities(void)
     app.focus=0;
     static const enum screen types[]={CONVERTER,RANDOMIZER,DATE_CALC,ENGINEERING,EVENT_COUNTER};
     for(int i=0;i<5;i++) {
-        tap(50,43+i*36,9000+i);
+        tap_row(i,9000+i);
         assert(app.screen==types[i]);
         if(app.screen==CONVERTER) {
-            tap(320,230,10000); /* Clear */
-            tap(50,260,10001); /* 1 */
-            tap(140,300,10002); /* decimal */
-            tap(140,230,10003); /* 5 */
+            tap(320,214,10000); /* Clear */
+            tap(50,246,10001); /* 1 */
+            tap(140,278,10002); /* decimal */
+            tap(140,214,10003); /* 5 */
             assert(!strcmp(app.extra.converter.entry,"1.5"));
             app_draw(&app,pixels,HEIGHT,10004,UTC,&today);
         }
@@ -326,7 +408,7 @@ static void metronome_classic(void)
     /* Classic pyramid in classic-light: at rest the rod hangs
      * vertical on the centre line, the face is ivory, the base
      * is dark, and the weight sits on the 120 BPM mark (y=127). */
-    app_theme("[IPOD]\nTHEME=1\nCLASSIC_LIGHT_ACCENT=0\nLIGHT=1\n", 12);
+    theme_is("[IPOD]\nTHEME=1\nLIGHT=1\n", 12);
     app.screen = TIME_GROUP; /* Hidden menu; verify retained metronome screen. */
     app.focus = 0;
     tap(50, 78, 5000); /* Metronome row */
@@ -360,11 +442,12 @@ static void metronome_classic(void)
     assert(app.screen == TIME_GROUP);
     back(); /* -> HOME */
     assert(app.screen == HOME);
+    theme_is("", 12);
 }
 
 static void calculator(void)
 {
-    tap(50, 202, 0); /* Calculator row: y=154..185 */
+    tap_row(5, 0); /* Calculator */
     tap(50, 105, 0);  /* 7 */
     tap(300, 105, 0); /* / */
     tap(50, 180, 0);  /* 1 */
@@ -385,25 +468,28 @@ static void theme(void)
 {
     app.screen=HOME;
     app.focus=0;
-    app_theme("[OTHER]\nLIGHT=0\n[IPOD]\r\nTHEME=2\r\nACCENT=4\r\nLIGHT=1\r\n", 12);
+    theme_is("[OTHER]\nLIGHT=0\n[IPOD]\r\nTHEME=2\r\nACCENT=4\r\nLIGHT=1\r\n", 12);
     app_draw(&app,pixels,HEIGHT,0,UTC,&today);
     assert(pixels[0]==0xfff4f4f4);
-    /* Modern light: selected HOME row is the flat Cobalt bar (y=26..57). */
-    assert(pixels[20*HEIGHT+HEIGHT-1-42]==0xff2a6ad8);
-    /* Modern light bar is flat 0xdedede at the top. */
-    assert(pixels[187*HEIGHT+HEIGHT-1]==0xffdedede);
-    app_theme("[IPOD]\nTHEME=1\nCLASSIC_LIGHT_ACCENT=0\nLIGHT=2\n",7);
+    /* Modern light: the chosen row is the Cobalt bar under its lighter line, the title bar dedede. */
+    assert(at(20,42)==0x2a6ad8 && at(20,30)==0x447cdd && at(20,77)==0x2a6ad8 && at(20,78)==0xf4f4f4);
+    assert(at(187,0)==0xdedede);
+    theme_is("[IPOD]\nTHEME=1\nLIGHT=2\n",7);
     app_draw(&app,pixels,HEIGHT,0,UTC,&today);
     assert(pixels[0]==0xffffffff);
-    /* Classic Blue: gloss bar on top, gloss band top/bottom lines on the
-     * selected row (y=26 top line, y=57 bottom line). */
-    assert(pixels[187*HEIGHT+HEIGHT-1]==0xffffffff);
-    assert(pixels[20*HEIGHT+HEIGHT-1-26]==0xff94c7de);
-    assert(pixels[20*HEIGHT+HEIGHT-1-57]==0xff004184);
-    app_theme("[IPOD]\nLIGHT=2\n",19);
+    /* Classic Blue: a flat bar and band. */
+    assert(at(187,0)==0xcecbce && at(187,25)==0x5a595a);
+    assert(at(20,26)==0x008ade && at(20,57)==0x008ade && at(20,58)==0xffffff);
+    theme_is("[IPOD]\nLIGHT=2\n",19);
     app_draw(&app,pixels,HEIGHT,0,UTC,&today);
     assert(pixels[0]==0xff000000);
-    app_theme("",12);
+    /* Minimal: a pill 6 px in from each side. */
+    assert(at(2,54)==0 && at(20,54)==0x424242 && at(8,32)==0);
+    /* The card theme reaches the screens. */
+    app_theme("", "q2theme 1\naccent #c04a8a\ncolor bg #1e1226\nend\n", NULL, 12);
+    app_draw(&app,pixels,HEIGHT,0,UTC,&today);
+    assert(pixels[0]==0xff1e1226 && at(20,54)==0xc04a8a);
+    theme_is("",12);
 }
 
 static void ringtone_controls(void)
@@ -443,6 +529,7 @@ int main(void)
     calendar_direct_launch();
     worldclock();
     tasks(path);
+    scrolling(path);
     expanded_utilities();
     metronome_classic();
     calculator();

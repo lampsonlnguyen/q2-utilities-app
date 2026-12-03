@@ -13,6 +13,8 @@ enum screen { HOME, STOPWATCH, CALENDAR, TODO, CALCULATOR, WORLD_CLOCK, WC_DETAI
               TIME_GROUP, TOOL_GROUP, POMODORO, METRONOME, COUNTDOWN,
               CONVERTER, RANDOMIZER, DATE_CALC, ENGINEERING, EVENT_COUNTER, RINGTONE, CAL_SETTINGS, CAL_AGENDA };
 
+enum { CONFIRM_NONE, CONFIRM_DELETE, CONFIRM_DISCONNECT };
+
 struct task {
     bool done;
     char text[TASK_LENGTH + 1];
@@ -23,7 +25,10 @@ struct app {
     int focus, home_focus, wheel, wheel_units;
     int64_t wheel_at;
     bool quit;
-    int touch_button;
+    int touch_button, touch_y, touch_top;
+    int list_top; /* To-Do List, World Clock: the first row shown */
+    int confirm; /* what the pop-up asks, confirm_act on the act rather than Cancel */
+    bool confirm_act;
     int stopwatch_mode;
     bool running;
     int64_t started, elapsed, laps[LAP_LIMIT];
@@ -36,7 +41,7 @@ struct app {
     char calendar_url[512], calendar_last[32];
     int year, month; /* Calendar: month is zero-based (0 = January). */
     struct task tasks[TASK_LIMIT];
-    int task_count, task_index, task_page;
+    int task_count, task_index;
     bool save_failed, load_failed;
     /* T9 editor (Q2's kb_default_t9 layout): case and 123 pages, and the
      * open multi-tap key, its letter index and when it was pressed. */
@@ -45,7 +50,7 @@ struct app {
     int64_t t9_at;
     char draft[TASK_LENGTH + 1];
     const char *task_path;
-    int wc_top, wc_selected;
+    int wc_selected;
     int wc_count, wc_saved[64];
     bool wc_save_failed;
     int wc_map; /* Map picker: position in WC_MAP_ORDER (west to east) */
@@ -54,7 +59,6 @@ struct app {
     bool entering, error;
     char number[32];
     bool timer_edit, timer_alarm, timer_started;
-    int timer_touch_y;
     int clip_start, clip_length, clip_duration, clip_focus, clip_request, clip_status;
     bool clip_edit;
     int clip_drag, clip_drag_offset;
@@ -67,7 +71,7 @@ struct app {
 };
 
 void app_wheel_config(struct app *app, const char *config);
-void app_theme(const char *config, int hour);
+void app_theme(const char *config, const char *card, const char *popup, int hour);
 void app_init(struct app *app, const char *task_path);
 void app_open_calendar(struct app *app, const struct tm *today);
 void app_input(struct app *app, const char *message, int64_t now, const struct tm *today);
