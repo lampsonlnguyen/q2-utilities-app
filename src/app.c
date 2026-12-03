@@ -1274,8 +1274,8 @@ static void fill(uint32_t *pixels, unsigned stride, int x, int y, int w, int h, 
 {
     /* Logical (x, y) is (HEIGHT - 1 - y, x) in the Q2 portrait buffer. */
     int left = y + h > HEIGHT ? 0 : HEIGHT - y - h;
-    int right = HEIGHT - y;
-    for (int column = x; column < x + w; ++column) {
+    int right = y < 0 ? HEIGHT : HEIGHT - y;
+    for (int column = x < 0 ? 0 : x; column < x + w && column < WIDTH; ++column) {
         uint32_t *row = pixels + column * stride;
         for (int px = left; px < right; ++px)
             row[px] = 0xff000000u | color;
@@ -1312,9 +1312,14 @@ static unsigned round_alpha(int x, int y, int w, int h, int radius)
 
 static void round_fill(uint32_t *pixels, unsigned stride, int x, int y, int w, int h, int radius, uint32_t color)
 {
-    for (int row = 0; row < h; row++)
-        for (int col = 0; col < w; col++)
-            plot(pixels, stride, x + col, y + row, color, round_alpha(col, row, w, h, radius));
+    for (int col = 0; col < w; col++) {
+        int edge = 0;
+        for (unsigned alpha; edge < h / 2 && (alpha = round_alpha(col, edge, w, h, radius)) < 255; ++edge) {
+            plot(pixels, stride, x + col, y + edge, color, alpha);
+            plot(pixels, stride, x + col, y + h - 1 - edge, color, alpha);
+        }
+        fill(pixels, stride, x + col, y + edge, 1, h - 2 * edge, color);
+    }
 }
 
 static void disc(uint32_t *pixels, unsigned stride, int cx, int cy, int r, uint32_t color)
@@ -1322,18 +1327,20 @@ static void disc(uint32_t *pixels, unsigned stride, int cx, int cy, int r, uint3
     round_fill(pixels, stride, cx - r, cy - r, 2 * r + 1, 2 * r + 1, r, color);
 }
 
-/* A line with round ends, width px thick. */
+/* A line with round ends, width px thick (under 5). A pixel is measured only within 3 px of the
+ * line's course: nearly all of its box is told apart by whole numbers. */
 static void stroke(uint32_t *pixels, unsigned stride, int x0, int y0, int x1, int y1, float width, uint32_t color)
 {
-    float dx = (float)(x1 - x0), dy = (float)(y1 - y0), length2 = dx * dx + dy * dy;
-    for (int y = (y0 < y1 ? y0 : y1) - 3; y <= (y0 > y1 ? y0 : y1) + 3; ++y)
-        for (int x = (x0 < x1 ? x0 : x1) - 3; x <= (x0 > x1 ? x0 : x1) + 3; ++x) {
-            float px = (float)(x - x0), py = (float)(y - y0);
-            float t = length2 > 0 ? (px * dx + py * dy) / length2 : 0;
+    int dx = x1 - x0, dy = y1 - y0, length2 = dx * dx + dy * dy;
+    for (int x = (x0 < x1 ? x0 : x1) - 3; x <= (x0 > x1 ? x0 : x1) + 3; ++x)
+        for (int y = (y0 < y1 ? y0 : y1) - 3; y <= (y0 > y1 ? y0 : y1) + 3; ++y) {
+            int px = x - x0, py = y - y0, off = px * dy - py * dx;
+            if ((int64_t)off * off > 9 * (int64_t)length2)
+                continue;
+            float t = length2 ? (float)(px * dx + py * dy) / (float)length2 : 0;
             t = t < 0 ? 0 : t > 1 ? 1 : t;
-            px -= t * dx;
-            py -= t * dy;
-            float cover = width / 2 + 0.5f - sqrtf(px * px + py * py);
+            float ax = (float)px - t * (float)dx, ay = (float)py - t * (float)dy;
+            float cover = width / 2 + 0.5f - sqrtf(ax * ax + ay * ay);
             plot(pixels, stride, x, y, color, cover <= 0 ? 0 : cover >= 1 ? 255 : (unsigned)(cover * 255));
         }
 }
@@ -1361,8 +1368,9 @@ static void draw_text(uint32_t *pixels, unsigned stride, enum role role, int x, 
     for (; *text; ++text) {
         int index = glyph(f, *text), w = f->advance[index] + 2;
         const unsigned char *bitmap = f->pixels + f->offset[index];
-        for (int i = 0; i < w * f->height; ++i)
-            plot(pixels, stride, x - 1 + i % w, y + i / w, color, (bitmap[i / 2] >> i % 2 * 4 & 15) * 17u);
+        for (int row = 0, i = 0; row < f->height; ++row)
+            for (int col = 0; col < w; ++col, ++i)
+                plot(pixels, stride, x - 1 + col, y + row, color, (bitmap[i / 2] >> i % 2 * 4 & 15) * 17u);
         x += w - 2;
     }
 }
