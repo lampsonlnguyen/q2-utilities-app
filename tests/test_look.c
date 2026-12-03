@@ -108,7 +108,9 @@ static void accents(void)
     accent(1, 1, 10); /* on a white page what is on is a deeper pink */
     assert(look.lit == 0xc96396 && look.lit_ink == 0xffffff);
     accent(0, 0, 0); /* a row's second line */
-    assert(look.second == 0xaaaaaa);
+    assert(look.second == 0x8c8c8c);
+    accent(0, 1, 0);
+    assert(look.second == 0x7b7b7b);
     accent(2, 1, 0);
     assert(look.second == 0x606060);
     accent(1, 0, 9);
@@ -142,7 +144,7 @@ static void card_theme(void)
         assert(!look.light && look.page == 0x1e1226 && look.ink == 0xffffff && look.bar == 0x1e1226);
         assert(look.row == 0xc04a8a && look.row_ink == 0xffffff && look.lit == 0xc04a8a);
         assert(look.row_line == (theme ? 0xc75f98u : 0xc04a8au));
-        assert(look.rest == 0x443a4b && look.quiet == 0xa49fa7 && look.second == 0xb4b0b6); /* the page's own greys */
+        assert(look.rest == 0x443a4b && look.quiet == 0xa49fa7 && look.second == (theme ? 0xb4b0b6u : 0x99949du)); /* the page's own greys */
         for (unsigned i = 0; i < sizeof refused / sizeof *refused; ++i) {
             read(config, refused[i], 12);
             assert(look.light && look.page == 0xf4f4f4 && look.row == 0xbbbbbb);

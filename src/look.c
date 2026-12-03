@@ -197,7 +197,7 @@ void look_read(Look *look, const char *config, const char *card, int hour)
         .list_end = classic ? 290 : 300, .text_x = classic ? 22 : 38,
         .page = page, .ink = ink,
         .quiet = light ? 0x6e6e73 : 0x98989d, .rest = light ? 0xe9e9ec : 0x2c2c2e,
-        .second = classic ? 0x949294 : 0xaaaaaa,
+        .second = classic ? 0x949294 : theme == 2 ? 0xaaaaaa : 0x8c8c8c,
         .bar = page, .bar_line = page,
     };
     if (classic) {
