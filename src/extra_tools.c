@@ -416,7 +416,7 @@ int extra_button_count(ToolKind kind) {
 }
 const char *extra_button_label(const ExtraTools *s,ToolKind kind,int code) {
     static const char *const pomo[]={"Start","Reset","Work/Rest","Work -","Work +","Rest -","Rest +"};
-    static const char *const metro[]={"Start","BPM -","BPM +","-10 BPM","+10 BPM","Beats","Tap","Sound"};
+    static const char *const metro[]={"Start","-1","+1","-10","+10","Beats","Tap","Mute"};
     static const char *const count[]={"Start","Reset","-1 min","+1 min","-10 sec","+10 sec"};
     static const char *const conv[]={"Category","Swap","From","To","0","1","2","3","4","5","6","7","8","9",".","+/-","Clear","Del"};
     static const char *const random[]={"Generate","Mode","Min -","Min +","Max -","Max +"};
@@ -425,7 +425,7 @@ const char *extra_button_label(const ExtraTools *s,ToolKind kind,int code) {
     static const char *const counter[]={"+1","-1","Reset","Next","Previous"};
     if(code<0||code>=extra_button_count(kind))return "";
     if(kind==TOOL_POMODORO && code==0)return s->pomo.running?"Pause":"Start";
-    if(kind==TOOL_METRONOME && code==7)return s->metro.muted?"Sound Off":"Sound On";
+    if(kind==TOOL_METRONOME && code==7)return s->metro.muted?"Unmute":"Mute";
     if(kind==TOOL_METRONOME && code==0)return s->metro.running?"Stop":"Start";
     if(kind==TOOL_COUNTDOWN && code==0)return s->countdown.running?"Pause":"Start";
     switch(kind) {
@@ -461,9 +461,8 @@ void extra_display(const ExtraTools *s,ToolKind kind,int64_t now,
         int64_t index=metro_beat_index(m,now);
         if(index>=0 && m->beats_per_bar>0)
             beat=(int)(index%m->beats_per_bar)+1;
-        snprintf(a,na,"%d BPM   %d/%d",m->bpm,beat,m->beats_per_bar);
+        snprintf(a,na,"%d BPM   %d/%d%s",m->bpm,beat,m->beats_per_bar,m->muted?"   Muted":"");
         snprintf(b,nb,"%s",m->running?"VISUAL BEAT ACTIVE":"Stopped");
-        snprintf(c,nc,"On-screen pulse; audio pending Q2 API");
         break;
     }
     case TOOL_COUNTDOWN: {

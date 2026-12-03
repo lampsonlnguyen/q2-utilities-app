@@ -4,7 +4,7 @@ Q2_LD ?= ld.lld
 CFLAGS ?= -O2 -Wall -Wextra -Werror
 Q2_FLAGS = --target=mipsel-linux-gnu --sysroot="$(SYSROOT)" -march=mips32r2 -mabi=32 -mfp64 -mnan=2008 -mabs=2008
 WEATHER_OBJECTS = build/q2/weather_browse.o build/q2/weather.o build/q2/http.o build/q2/art.o build/q2/crt-q2.o
-Q2_OBJECTS = build/q2/weather_proxy.o build/q2/app.o build/q2/platform_q2.o build/q2/browse.o build/q2/crt-q2.o build/q2/q2pod_scheme.o build/q2/worldclock.o build/q2/extra_tools.o build/q2/metronome_audio.o build/q2/calendar_vault.o build/q2/calendar_cache.o build/q2/calendar_http.o build/q2/calendar_pair.o build/q2/calendar_sync.o
+Q2_OBJECTS = build/q2/weather_proxy.o build/q2/app.o build/q2/platform_q2.o build/q2/browse.o build/q2/crt-q2.o build/q2/look.o build/q2/worldclock.o build/q2/extra_tools.o build/q2/metronome_audio.o build/q2/calendar_vault.o build/q2/calendar_cache.o build/q2/calendar_http.o build/q2/calendar_pair.o build/q2/calendar_sync.o
 CARD = dist/.utilities-app
 ICONS = $(CARD)/icon.png $(CARD)/icon-40.png $(CARD)/pane.png
 WEATHER_ICONS = $(addprefix $(CARD)/weather/icons/,$(addsuffix .jpg,cloudy drizzle fog overcast partly rain showers snow snowshowers sunny thunder))
@@ -21,7 +21,7 @@ check-sysroot:
 		echo 'Q2 sysroot is incomplete at $(SYSROOT).' >&2; \
 		echo 'Run: bash tools/mksysroot.sh "Q2 Firmware V1.36.zip" "$(SYSROOT)"' >&2; exit 1; }
 
-build/q2/%.o: src/%.c src/app.h src/font.h src/stopwatch_digits.h src/q2pod_scheme.h src/worldclock.h src/extra_tools.h src/utility_icons.h src/browse.h | check-sysroot
+build/q2/%.o: src/%.c src/app.h src/font.h src/look.h src/worldclock.h src/extra_tools.h src/browse.h | check-sysroot
 	mkdir -p $(@D)
 	$(Q2_CC) $(Q2_FLAGS) $(CFLAGS) -DMETRO_AUDIO $(WEATHER_CPPFLAGS) -std=gnu11 -c $< -o $@
 
@@ -52,13 +52,13 @@ $(ICONS) &: tools/icons.py
 dist/.utilities-app.zip: $(CARD)/q2-utilities-app $(CARD)/q2-utilities-weather $(CARD)/q2app $(CARD)/run $(ICONS) $(WEATHER_ICONS)
 	cd dist && rm -f .utilities-app.zip && zip -q .utilities-app.zip .utilities-app/q2app .utilities-app/q2-utilities-app .utilities-app/q2-utilities-weather .utilities-app/run .utilities-app/icon.png .utilities-app/icon-40.png .utilities-app/pane.png .utilities-app/weather/icons/*.jpg
 
-build/host/check: tests/check.c src/app.c src/q2pod_scheme.c src/worldclock.c src/extra_tools.c src/app.h src/q2pod_scheme.h src/worldclock.h src/extra_tools.h src/utility_icons.h src/font.h src/stopwatch_digits.h
+build/host/check: tests/check.c src/app.c src/look.c src/worldclock.c src/extra_tools.c src/app.h src/look.h src/worldclock.h src/extra_tools.h src/font.h
 	mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/check.c src/app.c src/q2pod_scheme.c src/worldclock.c src/extra_tools.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/check.c src/app.c src/look.c src/worldclock.c src/extra_tools.c
 
-build/host/test_scheme: tests/test_scheme.c src/q2pod_scheme.c src/q2pod_scheme.h
+build/host/test_look: tests/test_look.c src/look.c src/look.h
 	mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_scheme.c src/q2pod_scheme.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_look.c src/look.c
 
 build/host/test_worldclock: tests/test_worldclock.c src/worldclock.c src/worldclock.h
 	mkdir -p $(@D)
@@ -68,9 +68,9 @@ build/host/test_extra_tools: tests/test_extra_tools.c src/extra_tools.c src/extr
 	mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=gnu11 -Isrc -o $@ tests/test_extra_tools.c src/extra_tools.c
 
-check: weather-check build/host/check build/host/test_scheme build/host/test_worldclock build/host/test_extra_tools
+check: weather-check build/host/check build/host/test_look build/host/test_worldclock build/host/test_extra_tools
 	./build/host/check
-	./build/host/test_scheme
+	./build/host/test_look
 	./build/host/test_worldclock
 	./build/host/test_extra_tools
 

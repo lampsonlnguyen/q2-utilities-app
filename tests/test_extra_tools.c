@@ -43,6 +43,12 @@ int main(void) {
 
     extra_action(&s,TOOL_METRONOME,2,1000,&leap);
     assert(s.metro.bpm==121);
+    show(&s,TOOL_METRONOME,1000,&leap,a,b,c);
+    assert(!strcmp(a,"121 BPM   1/4"));
+    extra_action(&s,TOOL_METRONOME,7,1000,&leap);
+    show(&s,TOOL_METRONOME,1000,&leap,a,b,c);
+    assert(strstr(a,"Muted")); /* not told by the button's label alone */
+    extra_action(&s,TOOL_METRONOME,7,1000,&leap);
     extra_action(&s,TOOL_METRONOME,5,2000,&leap);
     assert(s.metro.beats_per_bar==6);
     extra_action(&s,TOOL_METRONOME,6,3000,&leap);

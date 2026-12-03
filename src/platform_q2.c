@@ -4,6 +4,7 @@
  */
 #include "app.h"
 #include "calendar_sync.h"
+#include "look.h"
 #include <sys/prctl.h>
 #include "browse.h"
 #ifdef METRO_AUDIO
@@ -66,17 +67,24 @@ static int launch_error(const char *message)
     return 1;
 }
 
-static void load_config(struct app *app, int hour)
+/* The file's text, "" without one or when it is longer than size holds. */
+static void read_text(const char *path, char *text, size_t size)
 {
-    char config[16384];
     size_t length=0;
-    FILE *file=fopen("/mnt/data/config.ini", "r");
+    FILE *file=fopen(path, "r");
     if(file) {
-        length=fread(config, 1, sizeof config-1, file);
+        length=fread(text, 1, size, file);
         fclose(file);
     }
-    config[length]='\0';
-    app_theme(config, hour);
+    text[length<size?length:0]='\0';
+}
+
+static void load_config(struct app *app, int hour)
+{
+    char config[16384], card[16385];
+    read_text(LOOK_CONFIG, config, sizeof config);
+    read_text(LOOK_CARD, card, sizeof card);
+    app_theme(config, card, getenv("Q2_POPUP"), hour);
     app_wheel_config(app, config);
 }
 
@@ -218,7 +226,10 @@ int main(int argc, char **argv)
             if(status!=CAL_SYNC_IDLE) app.calendar_status=status;
             if(status==CAL_SYNC_PENDING) snprintf(app.calendar_url,sizeof app.calendar_url,"%s",calendar_pairing_url());
             else if(status==CAL_SYNC_CONNECTED || status==CAL_SYNC_OK || status==CAL_SYNC_AUTH) app.calendar_url[0]=0;
-            if(status==CAL_SYNC_OK && previous!=status) strftime(app.calendar_last,sizeof app.calendar_last,"Last synced: %m/%d %H:%M",&today);
+            if(status==CAL_SYNC_OK && previous!=status) {
+                size_t n=strftime(app.calendar_last,sizeof app.calendar_last,"Last Synced: %m/%d ",&today);
+                app_time(app.calendar_last+n,sizeof app.calendar_last-n,today.tm_hour,today.tm_min);
+            }
             if(status!=CAL_SYNC_BUSY && app.calendar_request) {
                 int request=app.calendar_request;
                 app.calendar_request=0;
