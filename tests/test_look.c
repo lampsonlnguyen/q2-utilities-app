@@ -55,13 +55,13 @@ static void themes(void)
     for (int theme = 1; theme <= 3; theme += 2) { /* Classic and Classic Modern */
         accent(theme, 0, 9);
         assert(look.classic && look.page == 0 && look.ink == 0xffffff && !look.pill);
-        assert(look.bar == 0x1c1c1c && look.bar_line == 0x333333 && look.row == 0x008ade && look.lit == 0x207cde);
+        assert(look.bar == 0x1c1c1c && look.bar_line == 0x333333 && look.row == 0x007dde && look.lit == 0x207cde);
         assert(look.bar_h == 26 && look.row_h == 32 && look.tall_h == 52 && look.text_x == 22);
         accent(theme, 1, 9);
         assert(look.page == 0xffffff && look.ink == 0 && look.bar == 0xcecbce && look.bar_line == 0x5a595a);
-        assert(look.row == 0x008ade && look.row_ink == 0xffffff && look.lit == 0x207cde);
+        assert(look.row == 0x007dde && look.row_ink == 0xffffff && look.lit == 0x207cde);
         read(theme == 1 ? "[IPOD]\nTHEME=1\nROUNDED=1" : "[IPOD]\nTHEME=3\nROUNDED=1", "", 0);
-        assert(look.row == 0x008ade && !look.pill); /* no accent stored: Classic Blue */
+        assert(look.row == 0x007dde && !look.pill); /* no accent stored: Classic Blue */
     }
 }
 
@@ -69,6 +69,8 @@ static void accents(void)
 {
     static const unsigned tone[] = {0x424242, 0xe8123f, 0x13838d, 0x8c732c, 0x2a6ad8, 0xc45400, 0x903868, 0x424242,
                                     0x647f34, 0x2a6ad8, 0xffbbdd};
+    static const unsigned band[] = {0x424242, 0xe81232, 0x137c8d, 0x8c792c, 0x2a60d8, 0xc45f00, 0x903863, 0,
+                                    0x607f34, 0, 0xffbbd9}; /* Classic's rows: the middle of its band */
     static const unsigned red[] = {0xd8d8d8, 0xff1448, 0x30929b, 0x9a8446, 0x447cdd, 0xcb681e, 0x9d4f7a, 0xd8d8d8,
                                    0x778e4c, 0x447cdd, 0xffb6de};
     for (int theme = 0; theme < 4; ++theme)
@@ -78,9 +80,10 @@ static void accents(void)
                 bool classic = theme == 1 || theme == 3;
                 bool grey = a == 0 || (a == 7 && theme != 0) || (a == 9 && theme != 1 && theme != 3);
                 if (classic && (a == 7 || a == 9))
-                    assert(look.row == 0x008ade && look.lit == 0x207cde); /* Ivory is not Classic's */
+                    assert(look.row == 0x007dde && look.lit == 0x207cde); /* Ivory is not Classic's */
                 else if (classic)
-                    assert(look.row == tone[a] && look.lit == (light && a == 0 ? 0x272727 : red[a]));
+                    assert(look.row == band[a] && look.row_line == band[a] &&
+                           look.lit == (!light || (a != 0 && a != 10) ? red[a] : a ? 0xc96396 : 0x272727));
                 else if (a == 7 && theme == 0)
                     assert(look.row == (light ? 0x252527u : 0xeeeeecu));
                 else if (grey)
@@ -103,7 +106,17 @@ static void accents(void)
     accent(1, 1, 9);
     assert(look.row_quiet == 0xffffff);
     accent(1, 0, 10);
-    assert(look.row == 0xffbbdd && look.row_ink == 0x171717 && look.lit_ink == 0x1c1c1c);
+    assert(look.row == 0xffbbd9 && look.row_ink == 0x171717 && look.lit_ink == 0x1c1c1c);
+    accent(1, 1, 10); /* on a white page what is on is a deeper pink */
+    assert(look.lit == 0xc96396 && look.lit_ink == 0xffffff);
+    accent(0, 0, 0); /* a row's second line */
+    assert(look.second == 0xaaaaaa);
+    accent(2, 1, 0);
+    assert(look.second == 0x606060);
+    accent(1, 0, 9);
+    assert(look.second == 0x949294);
+    accent(3, 1, 9);
+    assert(look.second == 0x6b6d6b);
 }
 
 static void light_auto(void)
@@ -131,6 +144,7 @@ static void card_theme(void)
         assert(!look.light && look.page == 0x1e1226 && look.ink == 0xffffff && look.bar == 0x1e1226);
         assert(look.row == 0xc04a8a && look.row_ink == 0xffffff && look.lit == 0xc04a8a);
         assert(look.row_line == (theme ? 0xc75f98u : 0xc04a8au));
+        assert(look.rest == 0x443a4b && look.quiet == 0xa49fa7 && look.second == 0xb4b0b6); /* the page's own greys */
         for (unsigned i = 0; i < sizeof refused / sizeof *refused; ++i) {
             read(config, refused[i], 12);
             assert(look.light && look.page == 0xf4f4f4 && look.row == 0xbbbbbb);
@@ -146,9 +160,9 @@ static void card_theme(void)
         assert(look.row != 0xffff00 && look.row_ink == 0xffffff);
     }
     read("[IPOD]\nTHEME=1\nLIGHT=1\n", aubergine, 12);
-    assert(look.page == 0xffffff && look.row == 0x008ade);
+    assert(look.page == 0xffffff && look.row == 0x007dde);
     read("[IPOD]\nTHEME=3\n", aubergine, 12);
-    assert(look.page == 0 && look.row == 0x008ade);
+    assert(look.page == 0 && look.row == 0x007dde);
 }
 
 static void popup(void)
@@ -162,13 +176,21 @@ static void popup(void)
     accent(2, 0, 4);
     look_popup(&p, &look, "classic 0000aa 1111aa 2222aa 3333aa 4444aa 5555aa ffffff ffffff");
     assert(p.style == POPUP_CLASSIC && p.box == 0xaa && p.frame == 0x1111aa && p.title == 0x2222aa);
-    assert(p.text == 0x3333aa && p.pick == 0x4444aa && p.pick_text == 0x5555aa);
+    assert(p.text == 0x3333aa && p.pick == look.row && p.pick_text == 0x5555aa); /* the rows' colour, not a band's */
     look_popup(&p, &look, "minimal 000000 4a4a4a ffffff 8c8c8c ffffff ffffff");
     assert(p.style == POPUP_MINIMAL && p.frame == 0x4a4a4a);
+    look_popup(&p, &look, "modern 1c1c1c 3a3a3a ffffff aaaaaa c04a8a ffffff");
+    assert(p.style == POPUP_MODERN && p.text == 0xaaaaaa && p.pick == 0xc04a8a && p.pick_text == 0xffffff);
     for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
         look_popup(&p, &look, bad[i]);
-        assert(p.style == POPUP_MODERN && p.box == 0x1c1c1c && p.pick == look.lit);
+        assert(p.style == POPUP_MODERN && p.box == 0x1c1c1c && p.frame == 0x3a3a3a && p.pick == look.row);
     }
+    accent(0, 1, 4);
+    look_popup(&p, &look, NULL);
+    assert(p.style == POPUP_MINIMAL && p.box == look.page && p.frame == 0xb4b4b4 && p.pick == look.ink);
+    accent(1, 1, 9);
+    look_popup(&p, &look, NULL);
+    assert(p.style == POPUP_CLASSIC && p.box == 0xffffff && p.frame == 0x5a595a && p.pick == 0x007dde);
 }
 
 int main(void)

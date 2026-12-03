@@ -8,24 +8,23 @@
 
 enum { GRAPHITE = 0, IVORY = 7, CLASSIC_BLUE = 9, ACCENTS = 11 };
 
-/* patch/offsets.inc ACCENTS: the chosen row, the red tone (what is on), the chosen row's first line */
-static const uint32_t accents[ACCENTS][3] = {
-    {0x424242, 0xd8d8d8, 0x555555}, /* Graphite */
-    {0xe8123f, 0xff1448, 0xeb2f56}, /* Crimson */
-    {0x13838d, 0x30929b, 0x30929b}, /* Tidal */
-    {0x8c732c, 0x9a8446, 0x9a8446}, /* Champagne */
-    {0x2a6ad8, 0x447cdd, 0x447cdd}, /* Cobalt */
-    {0xc45400, 0xcb681e, 0xcb681e}, /* Tangerine */
-    {0x903868, 0x9d4f7a, 0x9d4f7a}, /* Plum */
-    {0x424242, 0xd8d8d8, 0x555555}, /* Ivory: its card is IVORY_CARD */
-    {0x647f34, 0x778e4c, 0x778e4c}, /* Green */
-    {0x2a6ad8, 0x447cdd, 0x447cdd}, /* Classic Blue: its band is BLUE_ROW */
-    {0xffbbdd, 0xffb6de, 0xffbbdd}, /* Pink */
+/* patch/offsets.inc ACCENTS: the chosen row, the middle stop of Classic's band, the red tone (what
+ * is on) and the same on a light page, the chosen row's first line */
+static const uint32_t accents[ACCENTS][5] = {
+    {0x424242, 0x424242, 0xd8d8d8, 0xd8d8d8, 0x555555}, /* Graphite */
+    {0xe8123f, 0xe81232, 0xff1448, 0xff1448, 0xeb2f56}, /* Crimson */
+    {0x13838d, 0x137c8d, 0x30929b, 0x30929b, 0x30929b}, /* Tidal */
+    {0x8c732c, 0x8c792c, 0x9a8446, 0x9a8446, 0x9a8446}, /* Champagne */
+    {0x2a6ad8, 0x2a60d8, 0x447cdd, 0x447cdd, 0x447cdd}, /* Cobalt */
+    {0xc45400, 0xc45f00, 0xcb681e, 0xcb681e, 0xcb681e}, /* Tangerine */
+    {0x903868, 0x903863, 0x9d4f7a, 0x9d4f7a, 0x9d4f7a}, /* Plum */
+    {0x424242, 0x424242, 0xd8d8d8, 0xd8d8d8, 0x555555}, /* Ivory: its card is IVORY_CARD */
+    {0x647f34, 0x607f34, 0x778e4c, 0x778e4c, 0x778e4c}, /* Green */
+    {0x2a6ad8, 0x007dde, 0x207cde, 0x207cde, 0x447cdd}, /* Classic Blue */
+    {0xffbbdd, 0xffbbd9, 0xffb6de, 0xc96396, 0xffbbdd}, /* Pink */
 };
 enum {
     IVORY_CARD = 0xeeeeec,
-    BLUE_ROW = 0x008ade, /* the stop of Classic Blue's band that the other accents' top tone is */
-    BLUE_LIT = 0x207cde,
     SILVER = 0xd8d8d8,
     DARK_INK = 0x171717, /* on a pale accent */
     WHITE = 0xffffff
@@ -172,7 +171,7 @@ void look_read(Look *look, const char *config, const char *card, int hour)
     int mode = look_value(config, "IPOD", "LIGHT", 3, 0);
     bool light = mode == 1 || (mode == 2 && hour >= 7 && hour < 19);
 
-    uint32_t tone = accents[a][0], red = accents[a][1], line = accents[a][2];
+    uint32_t tone = accents[a][0], red = accents[a][light ? 3 : 2], line = accents[a][4];
     uint32_t page = !light ? 0 : classic ? WHITE : 0xf4f4f4;
     int64_t card_accent = -1, card_page = -1;
     if (!classic)
@@ -198,15 +197,16 @@ void look_read(Look *look, const char *config, const char *card, int hour)
         .list_end = classic ? 290 : 300, .text_x = classic ? 22 : 38,
         .page = page, .ink = ink,
         .quiet = light ? 0x6e6e73 : 0x98989d, .rest = light ? 0xe9e9ec : 0x2c2c2e,
+        .second = classic ? 0x949294 : 0xaaaaaa,
         .bar = page, .bar_line = page,
     };
     if (classic) {
         /* the middle of the light half's bar, and the dark half's */
         look->bar = light ? 0xcecbce : 0x1c1c1c;
         look->bar_line = light ? 0x5a595a : 0x333333;
-        look->row = look->row_line = a == CLASSIC_BLUE ? BLUE_ROW : tone;
+        look->row = look->row_line = accents[a][1];
         look->row_ink = look->row_quiet = bright(tone) ? DARK_INK : WHITE;
-        look->lit = a == CLASSIC_BLUE ? BLUE_LIT : red;
+        look->lit = red;
     } else {
         if (theme == 2 && light && card_page < 0)
             look->bar = look->bar_line = 0xdedede;
@@ -224,6 +224,12 @@ void look_read(Look *look, const char *config, const char *card, int hour)
                 look->row_quiet = flip(look->row_quiet, page, ink);
         }
         look->lit = neutral(tone) ? red : tone;
+    }
+    if (flipped)
+        look->second = flip(look->second, page, ink);
+    if (card_page >= 0) {
+        look->quiet = flip(0x989898, page, ink);
+        look->rest = flip(0x2c2c2c, page, ink);
     }
     if (light)
         look->lit = flip(look->lit, page, ink);
@@ -244,8 +250,14 @@ void look_popup(Popup *popup, const Look *look, const char *value)
         if (i < 6 || (*p && *p != ' '))
             break;
         *popup = (Popup){style, c[0], c[1], c[2], c[3], c[4], c[5]};
+        if (style == POPUP_CLASSIC) /* sent for a band: here the rows' one colour */
+            popup->pick = look->row;
         return;
     }
-    *popup = (Popup){POPUP_MODERN, look->light ? WHITE : 0x1c1c1c, look->rest, look->ink, look->ink,
-                     look->lit, look->lit_ink};
+    uint32_t page = look->page, ink = look->ink;
+    *popup = look->classic ? (Popup){POPUP_CLASSIC, page, look->bar_line, ink, ink, look->row, look->row_ink}
+           : look->theme == 2 ? (Popup){POPUP_MODERN, flip(0x1c1c1c, page, ink), flip(0x3a3a3a, page, ink), ink,
+                                        flip(0xaaaaaa, page, ink), look->row, look->row_ink}
+                              : (Popup){POPUP_MINIMAL, page, flip(0x4a4a4a, page, ink), ink,
+                                        flip(0x8c8c8c, page, ink), ink, ink};
 }

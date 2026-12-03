@@ -18,13 +18,14 @@ typedef struct {
     int row_h, tall_h; /* a row of one line, and of two */
     int list_end;      /* where the last whole row of a list ends */
     int text_x;        /* a row's text */
-    uint32_t page, ink, quiet; /* quiet: second lines and captions */
+    uint32_t page, ink, quiet; /* quiet: captions */
+    uint32_t second;           /* a row's second line */
     uint32_t rest, lit, lit_ink; /* a control at rest; the one that is on, and its text */
     uint32_t bar, bar_line;      /* bar_line: its last row */
     uint32_t row, row_line, row_ink, row_quiet; /* the chosen row, its first line, its text, its second line */
 } Look;
 
-/* Q2 Pod's pop-up, from the Q2_POPUP it starts a screen with; without one, the look's own. */
+/* Q2 Pod's pop-up, from the Q2_POPUP it starts a screen with; without one, the same made from the look. */
 typedef struct {
     enum { POPUP_MINIMAL, POPUP_MODERN, POPUP_CLASSIC } style;
     uint32_t box, frame, title, text, pick, pick_text;
