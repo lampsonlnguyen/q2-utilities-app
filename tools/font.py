@@ -17,8 +17,9 @@ EXTRA = {'ELLIPSIS': '\u2026', 'DIVIDE': '\u00f7', 'TIMES': '\u00d7', 'MINUS': '
 TEXT = ''.join(EXTRA.values()) + ''.join(map(chr, range(32, 127)))
 DIGITS = './0123456789:'
 REGULAR, BOLD, HEROS = sys.argv[1:4]
-FACES = (('r14', REGULAR, 14, TEXT), ('r17', REGULAR, 17, TEXT), ('r28', REGULAR, 28, TEXT), ('b18', BOLD, 18, TEXT),
-         ('h15', HEROS, 15, TEXT), ('h19', HEROS, 19, TEXT), ('h26', HEROS, 26, TEXT),
+FACES = (('r14', REGULAR, 14, TEXT), ('r15', REGULAR, 15.4, TEXT), ('r17', REGULAR, 17, TEXT),
+         ('r18', REGULAR, 18, TEXT), ('r28', REGULAR, 28, TEXT), ('b18', BOLD, 18, TEXT),
+         ('h15', HEROS, 14.7, TEXT), ('h16', HEROS, 16.05, TEXT), ('h19', HEROS, 19, TEXT), ('h26', HEROS, 26, TEXT),
          ('rd', REGULAR, 64, DIGITS), ('hd', HEROS, 64, DIGITS))
 
 

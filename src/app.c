@@ -1249,18 +1249,19 @@ void app_input(struct app *app, const char *message, int64_t now, const struct t
     }
 }
 
-/* Q2 Pod's own faces, by what they write: rows and lines, second lines, titles and buttons, a tool's
- * result, the clocks' digits. */
-enum role { BODY, SMALL, TITLE, BIG, DIGITS };
+/* Q2 Pod's own faces, by what they write: rows and lines, second lines, the bar's title, buttons, a
+ * pop-up's title and its rows, a tool's result, the clocks' digits. */
+enum role { BODY, SMALL, TITLE, BUTTON, POP_TITLE, POP_TEXT, BIG, DIGITS };
 enum align { LEFT, CENTRE, RIGHT };
 
 static const Face *face(enum role role)
 {
-    static const Face faces[2][5] = {
-        {FACE_R17, FACE_R14, FACE_B18, FACE_R28, FACE_RD},
-        {FACE_H19, FACE_R14, FACE_H15, FACE_H26, FACE_HD},
+    static const Face faces[2][8] = {
+        {FACE_R17, FACE_R14, FACE_R17, FACE_R18, FACE_R17, FACE_R15, FACE_R28, FACE_RD},
+        {FACE_H19, FACE_R14, FACE_H15, FACE_H15, FACE_H15, FACE_H16, FACE_H26, FACE_HD},
     };
-    return &faces[LOOK.classic][role];
+    static const Face modern_title = FACE_B18;
+    return role == TITLE && LOOK.theme == 2 ? &modern_title : &faces[LOOK.classic][role];
 }
 
 static uint32_t blend(uint32_t bg, uint32_t fg, unsigned alpha)
@@ -1497,14 +1498,14 @@ static void draw_row(uint32_t *pixels, unsigned stride, const struct button *ite
     label(pixels, stride, BODY, LEFT, x, first_y, end - x, first_h, item->label, ink);
     if (detail)
         label(pixels, stride, SMALL, LEFT, x, y + (LOOK.classic ? 28 : 36), (opens ? 306 : end) - x,
-              LOOK.classic ? 18 : 24, detail, selected ? LOOK.row_quiet : LOOK.quiet);
+              LOOK.classic ? 18 : 24, detail, selected ? LOOK.row_quiet : LOOK.second);
 }
 
 /* A button or a key: lit under the wheel. */
 static void control(uint32_t *pixels, unsigned stride, int x, int y, int w, int h, int radius, bool lit, const char *text)
 {
     round_fill(pixels, stride, x, y, w, h, radius, lit ? LOOK.lit : LOOK.rest);
-    label(pixels, stride, TITLE, CENTRE, x + 3, y, w - 6, h, text, lit ? LOOK.lit_ink : LOOK.ink);
+    label(pixels, stride, BUTTON, CENTRE, x + 3, y, w - 6, h, text, lit ? LOOK.lit_ink : LOOK.ink);
 }
 
 static void pill(uint32_t *pixels, unsigned stride, const struct button *item, bool lit)
@@ -1512,15 +1513,27 @@ static void pill(uint32_t *pixels, unsigned stride, const struct button *item, b
     control(pixels, stride, item->x, item->y + (item->h - 36) / 2, item->w, 36, 18, lit, item->label);
 }
 
-static void popup_text(uint32_t *pixels, unsigned stride, int x, int y, int w, enum align align,
+/* A pop-up's text: under Minimal capitals, 2 px apart. */
+static void popup_text(uint32_t *pixels, unsigned stride, enum role role, int x, int y, int w, enum align align,
                        const char *text, uint32_t color)
 {
-    char caps[40];
-    snprintf(caps, sizeof caps, "%s", text);
-    for (char *c = caps; POPUP.style == POPUP_MINIMAL && *c; ++c)
-        if (*c >= 'a' && *c <= 'z')
-            *c -= 'a' - 'A';
-    label(pixels, stride, TITLE, align, x, y, w, POP_ROW, caps, color);
+    if (POPUP.style != POPUP_MINIMAL) {
+        label(pixels, stride, role, align, x, y, w, POP_ROW, text, color);
+        return;
+    }
+    int width = (int)strlen(text) * 2 - 2;
+    char letter[2] = {0};
+    for (int pass = 0; pass < 2; ++pass) {
+        int at = x + (align == CENTRE ? (w - width) / 2 : 0);
+        for (const char *c = text; *c; ++c) {
+            letter[0] = *c >= 'a' && *c <= 'z' ? *c - ('a' - 'A') : *c;
+            if (pass)
+                draw_text(pixels, stride, role, at, y + (POP_ROW - face(role)->height) / 2, letter, color);
+            else
+                width += text_width(role, letter);
+            at += text_width(role, letter) + 2;
+        }
+    }
 }
 
 static void draw_popup(const struct app *app, uint32_t *pixels, unsigned stride)
@@ -1528,22 +1541,27 @@ static void draw_popup(const struct app *app, uint32_t *pixels, unsigned stride)
     const char *title = app->confirm == CONFIRM_DELETE ? "Delete Task?" : "Disconnect?";
     const char *rows[POP_ROWS] = {"Cancel", app->confirm == CONFIRM_DELETE ? "Delete" : "Disconnect"};
     bool classic = POPUP.style == POPUP_CLASSIC, minimal = POPUP.style == POPUP_MINIMAL;
-    int y = pop_y(), h = pop_h(), radius = minimal ? 6 : 12, edge = classic ? 1 : 2;
+    int y = pop_y(), h = pop_h(), radius = minimal ? 6 : 12;
     for (int i = 0; i < WIDTH; ++i)
         for (int j = 0; j < HEIGHT; ++j)
-            plot(pixels, stride, i, j, 0, 140);
-    round_fill(pixels, stride, POP_X - classic, y - classic, POP_W + 2 * classic, h + 2 * classic, radius + classic, POPUP.frame);
+            pixels[i * stride + j] = 0xff000000u | (pixels[i * stride + j] >> 1 & 0x7f7f7f);
     if (classic)
-        edge = 0;
-    round_fill(pixels, stride, POP_X + edge, y + edge, POP_W - 2 * edge, h - 2 * edge, radius - edge, POPUP.box);
-    if (classic)
+        round_fill(pixels, stride, POP_X - 1, y - 1, POP_W + 2, h + 2, radius + 1, POPUP.frame);
+    else
+        round_fill(pixels, stride, POP_X, y, POP_W, h, radius, POPUP.frame);
+    if (classic) {
+        round_fill(pixels, stride, POP_X, y, POP_W, h, radius, POPUP.box);
+        round_fill(pixels, stride, POP_X, y, POP_W, 2 * radius, radius, LOOK.bar);
+        fill(pixels, stride, POP_X, y + radius, POP_W, POP_ROW - radius, LOOK.bar);
         fill(pixels, stride, POP_X, y + POP_ROW, POP_W, 1, POPUP.frame);
-    popup_text(pixels, stride, POP_X + 12, y + (classic ? 0 : 4), POP_W - 24, CENTRE, title, POPUP.title);
+    } else
+        round_fill(pixels, stride, POP_X + 2, y + 2, POP_W - 4, h - 4, radius - 2, POPUP.box);
+    popup_text(pixels, stride, POP_TITLE, POP_X + 12, y + (classic ? 0 : 4), POP_W - 24, CENTRE, title, POPUP.title);
     for (int i = 0; i < POP_ROWS; ++i) {
-        int ry = y + pop_top() + i * POP_ROW, x = POP_X + (classic ? 16 : minimal ? 40 : 12);
+        int ry = y + pop_top() + i * POP_ROW, x = POP_X + (classic ? 16 : minimal ? 92 : 12);
         bool on = i == app->confirm_act;
         if (on && minimal)
-            disc(pixels, stride, POP_X + 27, ry + POP_ROW / 2, 3, POPUP.pick);
+            round_fill(pixels, stride, POP_X + 76, ry + (POP_ROW - 6) / 2, 6, 6, 3, POPUP.pick);
         else if (on && classic && i == POP_ROWS - 1) { /* the box's round corners */
             round_fill(pixels, stride, POP_X, ry, POP_W, POP_ROW, radius, POPUP.pick);
             fill(pixels, stride, POP_X, ry, POP_W, radius, POPUP.pick);
@@ -1551,7 +1569,7 @@ static void draw_popup(const struct app *app, uint32_t *pixels, unsigned stride)
             fill(pixels, stride, POP_X, ry, POP_W, POP_ROW, POPUP.pick);
         else if (on)
             round_fill(pixels, stride, POP_X + 10, ry + 1, POP_W - 20, POP_ROW - 2, 6, POPUP.pick);
-        popup_text(pixels, stride, x, ry, POP_X + POP_W - 12 - x, classic || minimal ? LEFT : CENTRE, rows[i],
+        popup_text(pixels, stride, POP_TEXT, x, ry, POP_X + POP_W - 12 - x, classic || minimal ? LEFT : CENTRE, rows[i],
                    on ? POPUP.pick_text : POPUP.text);
     }
 }
