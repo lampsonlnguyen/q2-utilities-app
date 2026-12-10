@@ -25,7 +25,7 @@ build/q2/%.o: src/%.c src/app.h src/font.h src/look.h src/worldclock.h src/extra
 	mkdir -p $(@D)
 	$(Q2_CC) $(Q2_FLAGS) $(CFLAGS) -DMETRO_AUDIO $(WEATHER_CPPFLAGS) -std=gnu11 -c $< -o $@
 
-$(CARD)/q2-utilities-app: $(Q2_OBJECTS)
+$(CARD)/q2-utilities: $(Q2_OBJECTS)
 	mkdir -p $(@D)
 	$(Q2_LD) -m elf32ltsmip -e __start --dynamic-linker /lib/ld-linux-mipsn8.so.1 \
 		--image-base=0x400000 -z noexecstack --hash-style=sysv -s -o $@ $^ \
@@ -49,8 +49,8 @@ $(CARD)/run: run
 $(ICONS) &: tools/icons.py
 	python3 tools/icons.py $(CARD)
 
-dist/.utilities-app.zip: $(CARD)/q2-utilities-app $(CARD)/q2-utilities-weather $(CARD)/q2app $(CARD)/run $(ICONS) $(WEATHER_ICONS)
-	cd dist && rm -f .utilities-app.zip && zip -q .utilities-app.zip .utilities-app/q2app .utilities-app/q2-utilities-app .utilities-app/q2-utilities-weather .utilities-app/run .utilities-app/icon.png .utilities-app/icon-40.png .utilities-app/pane.png .utilities-app/weather/icons/*.jpg
+dist/.utilities-app.zip: $(CARD)/q2-utilities $(CARD)/q2-utilities-weather $(CARD)/q2app $(CARD)/run $(ICONS) $(WEATHER_ICONS)
+	cd dist && rm -f .utilities-app.zip && zip -q .utilities-app.zip .utilities-app/q2app .utilities-app/q2-utilities .utilities-app/q2-utilities-weather .utilities-app/run .utilities-app/icon.png .utilities-app/icon-40.png .utilities-app/pane.png .utilities-app/weather/icons/*.jpg
 
 build/host/check: tests/check.c src/app.c src/look.c src/worldclock.c src/extra_tools.c src/app.h src/look.h src/worldclock.h src/extra_tools.h src/font.h
 	mkdir -p $(@D)

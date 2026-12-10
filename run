@@ -4,7 +4,7 @@ pid=/tmp/q2-utilities-app
 if [ "$1" != --service ]; then
     [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null && exit 0
     dir=$(cd "$(dirname "$0")" && pwd)
-    cp "$dir/q2-utilities-app" /tmp/q2-utilities-app.bin || exit 1
+    cp "$dir/q2-utilities" /tmp/q2-utilities-app.bin || exit 1
     chmod 755 /tmp/q2-utilities-app.bin || exit 1
     cp "$dir/q2-utilities-weather" /tmp/q2-utilities-weather.bin || exit 1
     chmod 755 /tmp/q2-utilities-weather.bin || exit 1

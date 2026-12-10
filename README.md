@@ -98,7 +98,7 @@ The manifest uses `name=Utilities`, `row=library`, `audio=1`, `stop=1`, and `nee
 
 For upgrades, overwrite the shipped files without deleting saved data in `.utilities-app/`. Reboot after installing so the RAM-copied service and Weather worker are replaced.
 
-The store derives the app ID `utilities-app` from this repository name. The ZIP must contain `.utilities-app/q2app` and `.utilities-app/q2-utilities-app`; the native menu service listens on `/tmp/q2-utilities-app.browse.sock`; full-screen tools use the input socket.
+The store derives the app ID `utilities-app` from this repository name. The ZIP must contain `.utilities-app/q2app` and `.utilities-app/q2-utilities`; the native menu service listens on `/tmp/q2-utilities-app.browse.sock`; full-screen tools use the input socket.
 
 `make check` runs the host checks with a C compiler. It exercises the on-screen touch targets, wheel and Centre navigation, lap and pause timing, a leap-day calendar, to-do persistence, calculator error recovery, and World Clock navigation plus its DST transitions (US/EU spring-forward and fall-back, Sydney/Auckland reversed seasons, leap-day rollover, half-hour Mumbai) and the world map picker (longitude order, nearest-city taps including across the date line, wheel to Tokyo, Centre to its detail view, Return back to the list).
 
