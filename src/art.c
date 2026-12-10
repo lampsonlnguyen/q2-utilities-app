@@ -6,8 +6,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define ART_PATH "/tmp/q2-utilities-app.art"
-#define SOURCE_PATH "/mnt/mmc/.utilities-app/weather/icons"
+#define ART_PATH "/tmp/q2-utilities.art"
+#define SOURCE_PATH "/mnt/mmc/.utilities/weather/icons"
 
 const char *weather_art_icon(int wmo) {
     if (wmo == 0) return "sunny";

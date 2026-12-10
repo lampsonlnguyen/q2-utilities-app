@@ -1,4 +1,4 @@
-name: Build and release q2-utilities-app
+name: Build and release q2-utilities
 
 on:
   push:
@@ -37,25 +37,25 @@ jobs:
           make
       - name: Verify install package
         run: |
-          unzip -p dist/.utilities-app.zip .utilities-app/q2app | grep -Fx 'audio=1'
-          unzip -t dist/.utilities-app.zip
-          unzip -p dist/.utilities-app.zip .utilities-app/q2app | grep -Fx 'name=Utilities'
-          unzip -p dist/.utilities-app.zip .utilities-app/q2app | grep -Fx 'row=library'
-          test "$(unzip -Z1 dist/.utilities-app.zip | sort)" = "$(printf '%s\n' .utilities-app/q2-utilities .utilities-app/q2-utilities-weather .utilities-app/q2app .utilities-app/run .utilities-app/icon.png .utilities-app/icon-40.png .utilities-app/pane.png $(printf '.utilities-app/weather/icons/%s.jpg\n' cloudy drizzle fog overcast partly rain showers snow snowshowers sunny thunder) | sort)"
+          unzip -p dist/.utilities.zip .utilities/q2app | grep -Fx 'audio=1'
+          unzip -t dist/.utilities.zip
+          unzip -p dist/.utilities.zip .utilities/q2app | grep -Fx 'name=Utilities'
+          unzip -p dist/.utilities.zip .utilities/q2app | grep -Fx 'row=library'
+          test "$(unzip -Z1 dist/.utilities.zip | sort)" = "$(printf '%s\n' .utilities/q2-utilities .utilities/q2-utilities-weather .utilities/q2app .utilities/run .utilities/icon.png .utilities/icon-40.png .utilities/pane.png $(printf '.utilities/weather/icons/%s.jpg\n' cloudy drizzle fog overcast partly rain showers snow snowshowers sunny thunder) | sort)"
           python3 - <<'PY'
           import struct, zipfile
-          with zipfile.ZipFile("dist/.utilities-app.zip") as z:
+          with zipfile.ZipFile("dist/.utilities.zip") as z:
               for name, size in (("icon.png", 52), ("icon-40.png", 40), ("pane.png", 96)):
-                  data = z.read(".utilities-app/" + name)
+                  data = z.read(".utilities/" + name)
                   assert data[:8] == b"\x89PNG\r\n\x1a\n"
                   assert struct.unpack(">IIBB", data[16:26]) == (size, size, 8, 6)
           PY
-          file dist/.utilities-app/q2-utilities | grep -E 'ELF 32-bit LSB.*MIPS'
-          file dist/.utilities-app/q2-utilities-weather | grep -E 'ELF 32-bit LSB.*MIPS'
+          file dist/.utilities/q2-utilities | grep -E 'ELF 32-bit LSB.*MIPS'
+          file dist/.utilities/q2-utilities-weather | grep -E 'ELF 32-bit LSB.*MIPS'
       - uses: actions/upload-artifact@v6
         with:
-          name: q2-utilities-app-card-app
-          path: dist/.utilities-app.zip
+          name: q2-utilities-card-app
+          path: dist/.utilities.zip
           include-hidden-files: true
           if-no-files-found: error
 
@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
         with:
-          name: q2-utilities-app-card-app
+          name: q2-utilities-card-app
           path: dist
       - name: Identify version and create missing release tag
         id: version
@@ -111,14 +111,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
-          install -m 0644 dist/.utilities-app.zip "dist/q2-utilities-app-$RELEASE_TAG.zip"
+          install -m 0644 dist/.utilities.zip "dist/q2-utilities-$RELEASE_TAG.zip"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" --clobber
+            gh release upload "$RELEASE_TAG" "dist/q2-utilities-$RELEASE_TAG.zip" --clobber
           elif [[ -f "docs/releases/$RELEASE_TAG.md" ]]; then
-            gh release create "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" \
+            gh release create "$RELEASE_TAG" "dist/q2-utilities-$RELEASE_TAG.zip" \
               --verify-tag --latest --title "Utilities $RELEASE_TAG" \
               --notes-file "docs/releases/$RELEASE_TAG.md"
           else
-            gh release create "$RELEASE_TAG" "dist/q2-utilities-app-$RELEASE_TAG.zip" \
+            gh release create "$RELEASE_TAG" "dist/q2-utilities-$RELEASE_TAG.zip" \
               --verify-tag --latest --generate-notes --title "Utilities $RELEASE_TAG"
           fi

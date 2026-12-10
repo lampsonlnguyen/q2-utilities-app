@@ -25,9 +25,9 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-#define INPUT_SOCKET "/tmp/q2-utilities-app.input.sock"
-#define ERROR_FILE "/mnt/mmc/.utilities-app/launch-error.txt"
-#define TASK_FILE "/mnt/mmc/.utilities-app/tasks.tsv"
+#define INPUT_SOCKET "/tmp/q2-utilities.input.sock"
+#define ERROR_FILE "/mnt/mmc/.utilities/launch-error.txt"
+#define TASK_FILE "/mnt/mmc/.utilities/tasks.tsv"
 
 static volatile sig_atomic_t stopping;
 
@@ -194,8 +194,8 @@ int main(int argc, char **argv)
     if (selected == METRONOME) metro_worker_start(argc > 1 ? argv[1] : "plughw:0,0", argc > 2 ? argv[2] : "h");
     #endif
     char calendar_base[512]={0};
-    const char *calendar_cache="/mnt/mmc/.utilities-app/calendar.json";
-    FILE *calendar_config=fopen("/mnt/mmc/.utilities-app/calendar-server.txt","r");
+    const char *calendar_cache="/mnt/mmc/.utilities/calendar.json";
+    FILE *calendar_config=fopen("/mnt/mmc/.utilities/calendar-server.txt","r");
     if(calendar_config) {
         if(fgets(calendar_base,sizeof calendar_base,calendar_config)) calendar_base[strcspn(calendar_base,"\r\n")]=0;
         fclose(calendar_config);

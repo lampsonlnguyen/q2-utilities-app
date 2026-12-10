@@ -23,7 +23,7 @@ const char *weather_http_error(void) { return error_text; }
 
 void weather_log(const char *category, const char *detail) {
 #ifndef HOST
-    FILE *f = fopen("/mnt/mmc/.utilities-app/weather/weather.log", "ab");
+    FILE *f = fopen("/mnt/mmc/.utilities/weather/weather.log", "ab");
 #else
     FILE *f = fopen("build/weather.log", "ab");
 #endif
@@ -58,7 +58,7 @@ int http_get(const char *url, char *body, size_t capacity) {
     curl_easy_setopt(curl, 10002, url); /* CURLOPT_URL */
     curl_easy_setopt(
         curl, 10018,
-        "Q2Weather/1.2 (+https://github.com/lampsonlnguyen/q2-utilities-app)"); /* USERAGENT */
+        "Q2Weather/1.2 (+https://github.com/lampsonlnguyen/q2-utilities)"); /* USERAGENT */
     curl_easy_setopt(curl, 20011, receive);                               /* WRITEFUNCTION */
     curl_easy_setopt(curl, 10001, &r);                                    /* WRITEDATA */
     curl_easy_setopt(curl, 78, 10L);                                      /* CONNECTTIMEOUT */

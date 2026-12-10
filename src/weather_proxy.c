@@ -25,7 +25,7 @@ static char response[33792];
 static void note(const char *message, int detail)
 {
 #ifndef HOST_TEST
-    FILE *f = fopen("/mnt/mmc/.utilities-app/weather/weather.log", "a");
+    FILE *f = fopen("/mnt/mmc/.utilities/weather/weather.log", "a");
     if (!f) return;
     fprintf(f, "%ld Worker: %s (%d)\n", (long)time(NULL), message, detail);
     fclose(f);

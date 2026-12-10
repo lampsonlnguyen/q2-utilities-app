@@ -23,11 +23,11 @@
 #else
 #define SOCKET_PATH "/tmp/q2-weather.browse.sock"
 #endif
-#define STATE_PATH "/mnt/mmc/.utilities-app/weather/state"
-#define STATE_TEMP "/mnt/mmc/.utilities-app/weather/state.tmp"
-#define MANUAL_HOME_PATH "/mnt/mmc/.utilities-app/weather/manual-home"
-#define UNITS_PATH "/mnt/mmc/.utilities-app/weather/units"
-#define UNITS_TEMP "/mnt/mmc/.utilities-app/weather/units.tmp"
+#define STATE_PATH "/mnt/mmc/.utilities/weather/state"
+#define STATE_TEMP "/mnt/mmc/.utilities/weather/state.tmp"
+#define MANUAL_HOME_PATH "/mnt/mmc/.utilities/weather/manual-home"
+#define UNITS_PATH "/mnt/mmc/.utilities/weather/units"
+#define UNITS_TEMP "/mnt/mmc/.utilities/weather/units.tmp"
 #define CAPS_PATH "/tmp/q2-addon.caps" /* the firmware's card-app words */
 #define WIRE_MAX 8192
 #define ROW_MAX 32768
@@ -155,14 +155,14 @@ static void info(Reply *reply, const char *title, const char *subtitle) {
 /* Import once, without deleting the old card or overwriting new settings.
  * A marker prevents resurrecting a manually cleared home city on restart. */
 static void migrate_weather(void) {
-    const char *marker = "/mnt/mmc/.utilities-app/weather/.migrated";
+    const char *marker = "/mnt/mmc/.utilities/weather/.migrated";
     if (access(R(marker), F_OK) == 0) return;
     const char *old[] = {"/mnt/mmc/.weather/state", "/mnt/mmc/.weather/units",
                          "/mnt/mmc/.weather/manual-home"};
     const char *dest[] = {STATE_PATH, UNITS_PATH, MANUAL_HOME_PATH};
     const char *temp[] = {STATE_TEMP, UNITS_TEMP,
-                           "/mnt/mmc/.utilities-app/weather/manual-home.tmp"};
-    (void)mkdir(R("/mnt/mmc/.utilities-app/weather"), 0755);
+                           "/mnt/mmc/.utilities/weather/manual-home.tmp"};
+    (void)mkdir(R("/mnt/mmc/.utilities/weather"), 0755);
     for (int i = 0; i < 3; i++) {
         if (access(R(dest[i]), F_OK) == 0) continue;
         FILE *in = fopen(R(old[i]), "rb");
@@ -391,7 +391,7 @@ static void start_search(const char *query) {
 /* ---- Pages ----------------------------------------------------------------------------------
  * Every page is rows that Q2 Pod draws itself (its patch/addon.c), so Weather takes the
  * firmware's theme, accent, Light Mode, fonts, wheel and touch as they are. A row's cover is a
- * condition tile from .utilities-app/weather/icons (art.c), shown when the firmware lists "art". */
+ * condition tile from .utilities/weather/icons (art.c), shown when the firmware lists "art". */
 
 #define DOT " \xc2\xb7 " /* " · ", as Q2 Pod's own apps separate a subtitle's parts */
 #define DEG "\xc2\xb0"
@@ -660,7 +660,7 @@ static void page_settings(Reply *r) {
     if (error && !pending && !wifi_link())
         info(r, "Wi-Fi is off", "Weather shows what it last got");
     else if (error && !pending)
-        info(r, "Last update failed", "Details in .utilities-app/weather/weather.log");
+        info(r, "Last update failed", "Details in .utilities/weather/weather.log");
     info(r, "Forecasts", "Open-Meteo" DOT "MET Norway, CC BY 4.0");
     info(r, "Places", "Open-Meteo" DOT "OpenStreetMap, ODbL");
     /* asked again every 2 s, so a choice's subtitle and an update show at once */

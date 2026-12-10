@@ -50,12 +50,12 @@ def wifi_blame(binary):
     """A Saved City with no weather yet and config.ini's WIFI=0 (the switch's saved setting, which
     Smart Wi-Fi never writes): with wlan0 up, Wi-Fi isn't blamed; with it down, it is."""
     root = tempfile.mkdtemp(prefix="q2-weather-")
-    for d in ("mnt/mmc/.utilities-app/weather", "mnt/data", "tmp", "sys/class/net/wlan0"):
+    for d in ("mnt/mmc/.utilities/weather", "mnt/data", "tmp", "sys/class/net/wlan0"):
         os.makedirs(f"{root}/{d}")
     lines = STATE.splitlines(True)
     lines[9] = "1|1|Westminster, California, United States|33.759000|-117.993000|0|0|0|0|0\n"
     lines[10:17] = ["1|0|-|0|0|0|0\n" for _ in range(7)]
-    open(f"{root}/mnt/mmc/.utilities-app/weather/state", "w").write("".join(lines))
+    open(f"{root}/mnt/mmc/.utilities/weather/state", "w").write("".join(lines))
     open(f"{root}/mnt/data/config.ini", "w").write("[SYSSET]\nWIFI=0\n")
     operstate = f"{root}/sys/class/net/wlan0/operstate"
     sock = f"{root}/tmp/q2-weather.browse.sock"
@@ -80,10 +80,10 @@ def wifi_blame(binary):
 
 def main(binary):
     root = tempfile.mkdtemp(prefix="q2-weather-")
-    os.makedirs(f"{root}/mnt/mmc/.utilities-app/weather")
+    os.makedirs(f"{root}/mnt/mmc/.utilities/weather")
     os.makedirs(f"{root}/mnt/data")
     os.makedirs(f"{root}/tmp")
-    open(f"{root}/mnt/mmc/.utilities-app/weather/state", "w").write(STATE)
+    open(f"{root}/mnt/mmc/.utilities/weather/state", "w").write(STATE)
     open(f"{root}/mnt/data/config.ini", "w").write("[SYSSET]\nWIFI=1\n")
     open(f"{root}/tmp/q2-addon.caps", "w").write("playlist progress pages art field fieldtext\n")
     sock = f"{root}/tmp/q2-weather.browse.sock"
@@ -120,7 +120,7 @@ def main(binary):
         assert ask(sock, "units") == ("ok", "", [])
         st, msg, rows = ask(sock, "settings")
         assert rows[0][3] == "Fahrenheit"
-        assert open(f"{root}/mnt/mmc/.utilities-app/weather/units").read() == "1"
+        assert open(f"{root}/mnt/mmc/.utilities/weather/units").read() == "1"
         st, msg, rows = ask(sock, "menu")
         assert "72°" in rows[1][3], rows[1][3]
 
@@ -139,7 +139,7 @@ def main(binary):
 def migration(binary):
     with tempfile.TemporaryDirectory() as root:
         old = Path(root) / "mnt/mmc/.weather"
-        new = Path(root) / "mnt/mmc/.utilities-app/weather"
+        new = Path(root) / "mnt/mmc/.utilities/weather"
         old.mkdir(parents=True)
         new.mkdir(parents=True)
         (Path(root) / "tmp").mkdir()
@@ -183,13 +183,13 @@ def integration(menu_binary, helper_binary):
     # namespaced weather operations, not just the legacy host page server.
     with tempfile.TemporaryDirectory(prefix="q2-util-") as root:
         base = Path(root)
-        data = base / "mnt/mmc/.utilities-app/weather"
+        data = base / "mnt/mmc/.utilities/weather"
         data.mkdir(parents=True)
         (base / "tmp").mkdir()
         (data / "state").write_text(STATE)
         helper = base / "weather-helper"
         shutil.copy2(helper_binary, helper)
-        sock = f"{root}/tmp/q2-utilities-app.browse.sock"
+        sock = f"{root}/tmp/q2-utilities.browse.sock"
         env = dict(os.environ, WEATHER_ROOT=root, WEATHER_HELPER=str(helper),
                    WEATHER_NO_NET="1", TZ="UTC")
         app = subprocess.Popen([menu_binary], env=env)

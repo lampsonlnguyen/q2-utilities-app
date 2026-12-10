@@ -34,7 +34,7 @@ extern int q2_fscanf(FILE *, const char *, ...) __asm__("__isoc99_fscanf")
 #define q2_fscanf fscanf
 #endif
 
-#define SOCK "/tmp/q2-utilities-app.browse.sock"
+#define SOCK "/tmp/q2-utilities.browse.sock"
 static volatile sig_atomic_t stopped;
 static void stop_menu(int sig) { (void)sig; stopped = 1; }
 
@@ -62,15 +62,15 @@ bool menu_screen(const char *uri, enum screen *out)
 
 
 #define CARD "/mnt/mmc"
-#define SONG_FILE CARD "/.utilities-app/alarm-song"
-#define CLIP CARD "/.utilities-app/alarm.mp3"
-#define OLD_CLIP CARD "/.utilities-app/alarm.wav"
-#define PREVIEW CARD "/.utilities-app/preview.wav"
-#define OFFSET CARD "/.utilities-app/alarm-offset"
-#define QUEUE CARD "/.utilities-app/alarm.m3u"
-#define PLAY "/tmp/q2-utilities-app.play"
-#define STATE "/tmp/q2-utilities-app.state"
-#define DEADLINE "/tmp/q2-utilities-app.timer"
+#define SONG_FILE CARD "/.utilities/alarm-song"
+#define CLIP CARD "/.utilities/alarm.mp3"
+#define OLD_CLIP CARD "/.utilities/alarm.wav"
+#define PREVIEW CARD "/.utilities/preview.wav"
+#define OFFSET CARD "/.utilities/alarm-offset"
+#define QUEUE CARD "/.utilities/alarm.m3u"
+#define PLAY "/tmp/q2-utilities.play"
+#define STATE "/tmp/q2-utilities.state"
+#define DEADLINE "/tmp/q2-utilities.timer"
 #define PATH_SIZE 512
 
 /* statx is exported by the Q2's glibc 2.28, unlike stat.
@@ -234,7 +234,7 @@ static bool make_clip(const char *song,int start,int length,const char *dest,boo
             result==127?"FFmpeg unavailable":result<0?"Audio conversion timed out":
             result==0?"Cannot save audio file":"Audio conversion failed";
         snprintf(error,error_size,"%s",reason);
-        put(CARD "/.utilities-app/ringtone-error.txt",log);
+        put(CARD "/.utilities/ringtone-error.txt",log);
     }
     unlink(temp);
     return false;
@@ -315,7 +315,7 @@ bool ringtone_apply(struct app *app,bool save)
         return false;
     }
     /* Commit the audio last. An encoding failure never replaces the alarm. */
-    const char *candidate=CARD "/.utilities-app/alarm.pending.mp3";
+    const char *candidate=CARD "/.utilities/alarm.pending.mp3";
     if(!make_clip(app->clip_path,app->clip_start,app->clip_length,candidate,true,app->clip_error,sizeof app->clip_error)) return false;
     snprintf(value,sizeof value,"%d %d",app->clip_start,app->clip_length);
     if(!put(SONG_FILE,app->clip_path)||!put(OFFSET,value)||rename(candidate,CLIP)) {
@@ -324,7 +324,7 @@ bool ringtone_apply(struct app *app,bool save)
         return false;
     }
     unlink(OLD_CLIP);
-    unlink(CARD "/.utilities-app/ringtone-error.txt");
+    unlink(CARD "/.utilities/ringtone-error.txt");
     return true;
 }
 bool alarm_play(void)

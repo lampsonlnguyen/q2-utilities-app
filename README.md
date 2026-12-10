@@ -2,7 +2,7 @@
 
 A native Library card app with full-screen tools for the Shanling Q2 running [Q2 Pod](https://github.com/DiamondBond/q2-pod).
 
-[Download the latest release](https://github.com/lampsonlnguyen/q2-utilities-app/releases/latest) · [Build status](https://github.com/lampsonlnguyen/q2-utilities-app/actions)
+[Download the latest release](https://github.com/lampsonlnguyen/q2-utilities/releases/latest) · [Build status](https://github.com/lampsonlnguyen/q2-utilities/actions)
 
 Open **Library → Utilities** to access the following tools.
 
@@ -11,7 +11,7 @@ Open **Library → Utilities** to access the following tools.
 | Stopwatch | Start, pause, resume, and reset. Shows elapsed time in large digits (MM:SS.t, then H:MM:SS.t after an hour) that are readable at a glance. Records cumulative lap times and shows the latest four. Timing continues when you return to the Utilities menu while the app is open. |
 | World Clock | Saved cities with local time, date, UTC offset, DST and day/night. Add time zones using the world map picker. |
 | Calendar | Monthly calendar, Today shortcut, and optional Google Calendar connection, cached events and agenda. Google sync requires a configured calendar service and Vault. |
-| To-Do List | Add, complete, reopen, and delete up to 32 tasks. Type names of up to 140 characters on the Q2's own T9 keypad (`, abc def Del / ghi jkl mno ABC / pqrs tuv wxyz 123 / .?! space Done Clear`): press a key again within 1.2 s to cycle its letters (the letters show above the keypad), ABC switches case, 123 types digits, and Done saves; a count above the keypad shows how many you have used, and long names end in "…" in the list and wrap in full on the task's page. Deleting a task asks first. Tasks are saved in `.utilities-app/tasks.tsv` on the SD card. |
+| To-Do List | Add, complete, reopen, and delete up to 32 tasks. Type names of up to 140 characters on the Q2's own T9 keypad (`, abc def Del / ghi jkl mno ABC / pqrs tuv wxyz 123 / .?! space Done Clear`): press a key again within 1.2 s to cycle its letters (the letters show above the keypad), ABC switches case, 123 types digits, and Done saves; a count above the keypad shows how many you have used, and long names end in "…" in the list and wrap in full on the task's page. Deleting a task asks first. Tasks are saved in `.utilities/tasks.tsv` on the SD card. |
 | Calculator | Add, subtract, multiply, and divide with decimal input. Operations are evaluated in entry order. **C** clears the calculator and **Del** erases the last digit. |
 | Metronome | Classic Wittner-style pyramid, swinging pendulum, 30–300 BPM, tap tempo, adjustable beats per bar, and toggleable audio clicks. |
 
@@ -28,7 +28,7 @@ Open **Library → Utilities** to access the following tools.
 | Random Generator | Random integer in adjustable range, six-sided die and coin flip. Not suitable for security/cryptography. |
 | Date Calculator | Add/subtract days from the Q2's local date, correctly handling leap years. |
 | Engineering Calculator | Ohm's law (V, P from R/I), voltage divider, and ideal battery life; editable parameters. |
-| Event Counter | Four independent tally channels, increment/decrement/reset, saved atomically to `.utilities-app/counters.tsv` on SD. |
+| Event Counter | Four independent tally channels, increment/decrement/reset, saved atomically to `.utilities/counters.tsv` on SD. |
 
 ## Navigation and controls
 
@@ -39,7 +39,7 @@ screen. Return goes back; holding Return is handled by Q2 Pod.
 
 The full-screen tools follow the Q2 theme and wheel sensitivity. The older
 internal tool groups remain in the source but are not exposed in the native
-menu. Event Counter data, if used, remains in `.utilities-app/counters.tsv`.
+menu. Event Counter data, if used, remains in `.utilities/counters.tsv`.
 
 Timer and metronome features use device timing rather than frame counting.
 Physical audio output and behavior during firmware idle/termination depend on
@@ -91,14 +91,16 @@ make
 Use the full path to the stock ZIP if it is outside the checkout. If you already
 have a Q2 sysroot, run `make SYSROOT=/actual/sysroot/location`.
 
-1. Install the latest release through the Q2 Pod App Store, or extract the release ZIP (or locally built `dist/.utilities-app.zip`) at the root of the SD card. Keep the complete `.utilities-app/` directory, including the Utilities and Weather executables, manifest, run script and assets. The leading dot may hide the folder in your file browser.
+1. Install the latest release through the Q2 Pod App Store, or extract the release ZIP (or locally built `dist/.utilities.zip`) at the root of the SD card. Keep the complete `.utilities/` directory, including the Utilities and Weather executables, manifest, run script and assets. The leading dot may hide the folder in your file browser.
 2. Eject the card and open **Library → Utilities**, above Games, in a Q2 Pod build containing [Library card-app placement](https://github.com/DiamondBond/q2-pod/commit/41b18ffa1979acaeeb98f49b7dd921d7d321b1ce).
 
 The manifest uses `name=Utilities`, `row=library`, `audio=1`, `stop=1`, and `needs=vault`. Use a compatible Q2 Pod firmware with native card pages and screen rows, and the Vault dependency.
 
-For upgrades, overwrite the shipped files without deleting saved data in `.utilities-app/`. Reboot after installing so the RAM-copied service and Weather worker are replaced.
+When upgrading from 2.1.8 or earlier, install the new card and launch it once before removing the old `.utilities-app/` directory. The launcher imports missing user files without overwriting existing data; the old directory remains as a backup. Reboot before launching the new card and remove the old card after verifying your data to avoid duplicate menu entries. Google Calendar may require pairing again if Vault credentials are scoped to the old app ID.
 
-The store derives the app ID `utilities-app` from this repository name. The ZIP must contain `.utilities-app/q2app` and `.utilities-app/q2-utilities`; the native menu service listens on `/tmp/q2-utilities-app.browse.sock`; full-screen tools use the input socket.
+For upgrades, overwrite the shipped files without deleting saved data in `.utilities/`. Reboot after installing so the RAM-copied service and Weather worker are replaced.
+
+The store derives the app ID `utilities` from this repository name. The ZIP must contain `.utilities/q2app` and `.utilities/q2-utilities`; the native menu service listens on `/tmp/q2-utilities.browse.sock`; full-screen tools use the input socket.
 
 `make check` runs the host checks with a C compiler. It exercises the on-screen touch targets, wheel and Centre navigation, lap and pause timing, a leap-day calendar, to-do persistence, calculator error recovery, and World Clock navigation plus its DST transitions (US/EU spring-forward and fall-back, Sydney/Auckland reversed seasons, leap-day rollover, half-hour Mumbai) and the world map picker (longitude order, nearest-city taps including across the date line, wheel to Tokyo, Centre to its detail view, Return back to the list).
 
@@ -114,15 +116,15 @@ Every screen is flat: the theme’s page and title bar with the title centred, i
 
 ## Automatic builds and releases
 
-GitHub Actions tests and builds each push to `main` and every pull request. Download the **q2-utilities-app-card-app** artifact from a successful run, or start a build with **Actions → q2-utilities-app → Run workflow**.
+GitHub Actions tests and builds each push to `main` and every pull request. Download the **q2-utilities-card-app** artifact from a successful run, or start a build with **Actions → q2-utilities → Run workflow**.
 
-A new semantic version in `VERSION` on `main` triggers a release after host tests, MIPS compilation and ZIP validation pass. Version tags also trigger release builds. The published asset is `q2-utilities-app-v<version>.zip`. Releases are stable by default.
+A new semantic version in `VERSION` on `main` triggers a release after host tests, MIPS compilation and ZIP validation pass. Version tags also trigger release builds. The published asset is `q2-utilities-v<version>.zip`. Releases are stable by default.
 
 CI downloads the official Shanling V1.36 ZIP from its published Google Drive link, verifies the SHA-256 in `tools/mksysroot.sh`, and caches the extracted build sysroot. Firmware files are not included in the release ZIP.
 
 ## Weather
 
-Utilities incorporates the Q2 Weather engine directly, including current conditions, seven-day forecasts, manual and automatic home location, saved city, Celsius/Fahrenheit, offline cache, Open-Meteo/MET Norway and geolocation/geocoding fallbacks. Weather is a native card page. Weather uses text-only condition rows and the short `wx-` navigation namespace to stay within the firmware's 15-byte operation limit. The initial list is not automatically rebuilt while opening. Update Now and reopening the Weather page refresh its display. The ZIP contains a private Weather worker, started on demand by Utilities and isolated from the menu and timer service. No standalone Weather installation is needed. On first opening Weather, Utilities imports existing `state`, `units`, and `manual-home` from `.weather/` into `.utilities-app/weather/`, without overwriting newer files or removing the old card. After verifying your locations and forecast, you may remove the old `.weather/` folder. Weather sources retain their original MIT SPDX notices. Forecasts: Open-Meteo and MET Norway (CC BY 4.0); place search: Open-Meteo and OpenStreetMap (ODbL).
+Utilities incorporates the Q2 Weather engine directly, including current conditions, seven-day forecasts, manual and automatic home location, saved city, Celsius/Fahrenheit, offline cache, Open-Meteo/MET Norway and geolocation/geocoding fallbacks. Weather is a native card page. Weather uses text-only condition rows and the short `wx-` navigation namespace to stay within the firmware's 15-byte operation limit. The initial list is not automatically rebuilt while opening. Update Now and reopening the Weather page refresh its display. The ZIP contains a private Weather worker, started on demand by Utilities and isolated from the menu and timer service. No standalone Weather installation is needed. On first opening Weather, Utilities imports existing `state`, `units`, and `manual-home` from `.weather/` into `.utilities/weather/`, without overwriting newer files or removing the old card. After verifying your locations and forecast, you may remove the old `.weather/` folder. Weather sources retain their original MIT SPDX notices. Forecasts: Open-Meteo and MET Norway (CC BY 4.0); place search: Open-Meteo and OpenStreetMap (ODbL).
 
 ## Unit Converter
 
