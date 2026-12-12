@@ -30,6 +30,22 @@ Open **Library → Utilities** to access the following tools.
 | Engineering Calculator | Ohm's law (V, P from R/I), voltage divider, and ideal battery life; editable parameters. |
 | Event Counter | Four independent tally channels, increment/decrement/reset, saved atomically to `.utilities/counters.tsv` on SD. |
 
+<!-- q2-readme-screenshots:start -->
+## Screenshots
+
+Actual app renderer output captured in the desktop host test environment.
+
+<p align="center">
+  <img src="docs/screenshots/menu.png" alt="Menu" width="240">
+  <img src="docs/screenshots/stopwatch.png" alt="Stopwatch" width="240">
+  <img src="docs/screenshots/calendar.png" alt="Calendar" width="240">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/calculator.png" alt="Calculator" width="240">
+</p>
+<!-- q2-readme-screenshots:end -->
+
 ## Navigation and controls
 
 The firmware draws the native Utilities menu. Selecting a tool opens its
