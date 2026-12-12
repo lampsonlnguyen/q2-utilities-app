@@ -1,0 +1,100 @@
+name: README screenshots
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/readme-screenshots.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y python3-pil build-essential 
+      - name: Capture actual app renderer
+        run: |
+          make build/host/check
+          ./build/host/check
+          mkdir -p build/captures
+          cat > build/readme-capture.c <<'EOF'
+          #include "app.h"
+          #include <assert.h>
+          #include <stdint.h>
+          #include <stdio.h>
+          #include <string.h>
+          static uint32_t fb[WIDTH*HEIGHT];
+          static void capture(struct app *a, const char *name, const struct tm *today){
+           app_draw(a,fb,HEIGHT,0,1709208000,today);
+           char path[128];snprintf(path,sizeof path,"build/captures/%s.ppm",name);FILE *f=fopen(path,"wb");assert(f);fprintf(f,"P6\n%d %d\n255\n",WIDTH,HEIGHT);
+           for(int y=0;y<HEIGHT;y++)for(int x=0;x<WIDTH;x++){uint32_t p=fb[x*HEIGHT+HEIGHT-1-y];fputc((p>>16)&255,f);fputc((p>>8)&255,f);fputc(p&255,f);}fclose(f);
+          }
+          int main(void){
+           struct app a;struct tm today={.tm_year=124,.tm_mon=1,.tm_mday=29,.tm_hour=12,.tm_wday=4};
+           app_init(&a,"build/captures/sample-tasks");
+           app_theme("","",NULL,12);
+           capture(&a,"menu",&today);
+           a.screen=STOPWATCH; a.elapsed=63420; a.running=0;capture(&a,"stopwatch",&today);
+           app_open_calendar(&a,&today);capture(&a,"calendar",&today);
+           a.screen=CALCULATOR;strcpy(a.number,"128");capture(&a,"calculator",&today);
+           return 0;
+          }
+          EOF
+          cc -O2 -std=gnu11 -Isrc build/readme-capture.c src/app.c src/look.c src/worldclock.c src/extra_tools.c -lm -o build/readme-capture
+          ./build/readme-capture
+          mkdir -p docs/screenshots
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          for p in Path('build/captures').glob('*.ppm'):
+           im=Image.open(p); assert im.size==(375,320), im.size
+           im.save(Path('docs/screenshots')/(p.stem+'.png'))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readme-screenshots
+          path: docs/screenshots/*.png
+          if-no-files-found: error
+  publish:
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: readme-screenshots
+          path: docs/screenshots
+      - name: Update README
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          names=["menu","stopwatch","calendar","calculator"]
+          root=Path('docs/screenshots')
+          for n in names:
+           p=root/(n+'.png')
+           assert p.is_file() and p.stat().st_size>100, p
+          rows=[]
+          for i in range(0,len(names),3):
+           rows.append('<p align="center">\n'+'\n'.join(f'  <img src="docs/screenshots/{n}.png" alt="{n.replace("-", " ").title()}" width="240">' for n in names[i:i+3])+'\n</p>')
+          section='<!-- q2-readme-screenshots:start -->\n## Screenshots\n\nActual app renderer output captured in the desktop host test environment.\n\n'+'\n\n'.join(rows)+'\n<!-- q2-readme-screenshots:end -->\n\n'
+          p=Path('README.md'); text=p.read_text()
+          pattern=r'<!-- q2-readme-screenshots:start -->.*?<!-- q2-readme-screenshots:end -->\s*'
+          if re.search(pattern,text,re.S): text=re.sub(pattern,lambda m:section,text,count=1,flags=re.S)
+          else:
+           m=re.search(r'^## ',text,re.M)
+           i=m.start() if m else len(text)
+           text=text[:i].rstrip()+'\n\n'+section+text[i:]
+          p.write_text(text)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md docs/screenshots/*.png
+          if ! git diff --cached --quiet; then
+            git commit -m 'docs: add actual app screenshots'
+            git push origin main
+          fi
